@@ -12,3 +12,5 @@ export * from './identity';
 export * from './googleLogin';
 export * from './policy';
 export * from './governance';
+export * from './login';
+export * from './action';
