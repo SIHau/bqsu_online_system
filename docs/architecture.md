@@ -23,7 +23,7 @@
 
 | 模組 | 位置 | 狀態 |
 | --- | --- | --- |
-| 共用核心 | `packages/core` | 骨架 |
+| 共用核心 | `packages/core` | 簽章事件、id_token 驗證、身分碼、Policy、職位推導（從 studentgov 搬來） |
 | 登入模組 | `packages/core`＋`apps/web` | 規劃中 |
 | 平台外殼 | `apps/web` | 規劃中 |
 
@@ -35,3 +35,11 @@
 4. 平台外殼
 
 之後：治理帳本與資料儲存 → 部署 → 議事資料 → 公文 → 人事 → 中央管理 → 公告與法規 → 陳情 → 評議 → 選舉。
+
+## 共用核心（packages/core）
+
+從 studentgov `packages/protocol` 原樣搬來的檔案：`jcs`、`encoding`、`keys`、`event`、`rsa`、`googleLogin`、`identity`、`policy`、`governance`、`testing`（測試用的假 Google 簽發者）。唯一的改動是把 `governance` 用到的事件排序 `orderEvents` 從公文的 `state.ts` 移到 `order.ts`，讓核心不依賴公文。
+
+`governance.ts`（698 行）這次不拆，等整理治理帳本那一輪再拆。板中的機關職位範本在 `templates/banqiao-2026-10.json`，測試用它當實例。
+
+公文文件包、密件、網站內容規則（`package`、`manifest`、`state`、`authority`、`sealed`、`docAccess`、`mailbox`、`site/*`）之後隨各模組搬；原本測試裡用到公文文件包的 7 個案例也一起等那時候搬。
