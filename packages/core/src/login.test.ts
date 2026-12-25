@@ -32,7 +32,7 @@ beforeAll(async () => {
 });
 
 describe('發起登入', () => {
-  const req: LoginRequest = { state: 's1', returnTo: '#vote/AB12', purpose: 'member' };
+  const req: LoginRequest = { state: 's1', returnTo: '/vote/AB12', purpose: 'member' };
   it('nonce 綁這台裝置鑰，學校帳號帶 hd 提示', () => {
     const u = new URL(authorizeUrl(config, 'https://example.org/', req, device.id));
     expect(u.searchParams.get('nonce')).toBe(deviceKeyNonce(device.id));
@@ -51,21 +51,24 @@ describe('發起登入', () => {
 });
 
 describe('登入回來', () => {
-  const saved: LoginRequest = { state: 's1', returnTo: '#election/X9', purpose: 'member' };
+  const saved: LoginRequest = { state: 's1', returnTo: '/election/X9', purpose: 'member' };
   it('不是登入回來的網址', () => {
-    expect(readLoginCallback('#home', saved)).toEqual({ kind: 'none' });
+    expect(readLoginCallback('', saved)).toEqual({ kind: 'none' });
+    expect(readLoginCallback('#top', saved)).toEqual({ kind: 'none' });
     expect(readLoginCallback('', null)).toEqual({ kind: 'none' });
   });
   it('state 對得上才收下 id_token，並回到原本的頁面', () => {
-    expect(readLoginCallback('#state=s1&id_token=abc', saved)).toEqual({ kind: 'token', idToken: 'abc', returnTo: '#election/X9', purpose: 'member' });
-    expect(readLoginCallback('#state=other&id_token=abc', saved)).toMatchObject({ kind: 'error', returnTo: '#election/X9' });
-    expect(readLoginCallback('#state=s1&id_token=abc', null)).toMatchObject({ kind: 'error', returnTo: '' });
+    expect(readLoginCallback('#state=s1&id_token=abc', saved)).toEqual({ kind: 'token', idToken: 'abc', returnTo: '/election/X9', purpose: 'member' });
+    expect(readLoginCallback('#state=other&id_token=abc', saved)).toMatchObject({ kind: 'error', returnTo: '/election/X9' });
+    expect(readLoginCallback('#state=s1&id_token=abc', null)).toMatchObject({ kind: 'error', returnTo: '/' });
   });
   it('取消登入有清楚的訊息', () => {
     expect(readLoginCallback('#error=access_denied&state=s1', saved)).toMatchObject({ kind: 'error', message: '已取消登入' });
   });
-  it('returnTo 只接受站內的 # 頁面', () => {
-    expect(readLoginCallback('#state=s1&id_token=abc', { ...saved, returnTo: 'https://evil.example/' })).toMatchObject({ returnTo: '' });
+  it('returnTo 只接受站內路徑', () => {
+    expect(readLoginCallback('#state=s1&id_token=abc', { ...saved, returnTo: 'https://evil.example/' })).toMatchObject({ returnTo: '/' });
+    expect(readLoginCallback('#state=s1&id_token=abc', { ...saved, returnTo: '//evil.example/' })).toMatchObject({ returnTo: '/' });
+    expect(readLoginCallback('#state=s1&id_token=abc', { ...saved, returnTo: '/\\evil.example/' })).toMatchObject({ returnTo: '/' });
   });
 });
 

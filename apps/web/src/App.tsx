@@ -1,0 +1,54 @@
+import { useEffect } from 'react';
+import type { ReactNode } from 'react';
+import { Account } from './pages/Account';
+import { Home } from './pages/Home';
+import { ForbiddenCard, LoginCard, NotFoundCard } from './shell/Cards';
+import { Layout } from './shell/Layout';
+import { interceptLinks, usePath } from './shell/navigate';
+import { gateOf, matchRoute } from './shell/routes';
+import { ShellProvider, useShell } from './shell/ShellContext';
+import { SITE_TITLE } from './site';
+
+/** 路由表的 id → 頁面。之後搬過來的系統在這裡加一行 */
+const PAGES: Record<string, (rest: string[]) => ReactNode> = {
+  home: () => <Home />,
+  account: () => <Account />,
+};
+
+function Router() {
+  const path = usePath();
+  const shell = useShell();
+  const { route, rest } = matchRoute(path);
+  useEffect(() => {
+    document.addEventListener('click', interceptLinks);
+    return () => document.removeEventListener('click', interceptLinks);
+  }, []);
+  useEffect(() => {
+    document.title = route && route.id !== 'home' ? `${route.title}｜${SITE_TITLE}` : SITE_TITLE;
+  }, [route]);
+  let page: ReactNode;
+  if (!route) page = <NotFoundCard />;
+  else if (!shell.ready) page = <p className="muted">載入中…</p>;
+  else {
+    const gate = gateOf(route, shell.access, shell.open);
+    // 還沒開放的功能對一般人當作沒有這一頁
+    page =
+      gate === 'hidden' ? <NotFoundCard /> : gate === 'login' ? <LoginCard title={route.title} /> : gate === 'forbidden' ? <ForbiddenCard title={route.title} /> : PAGES[route.id]?.(rest) ?? <NotFoundCard />;
+  }
+  // 還沒開放、只有測試人員看得到的頁面，頁面上方標示「測試中」
+  const testing = !!route?.feature && !shell.open.includes(route.feature);
+  return (
+    <Layout route={route}>
+      {testing && shell.ready && <p className="notice warn">測試中：這個功能還沒開放，只有測試人員與管理員看得到。</p>}
+      {page}
+    </Layout>
+  );
+}
+
+export function App() {
+  return (
+    <ShellProvider>
+      <Router />
+    </ShellProvider>
+  );
+}

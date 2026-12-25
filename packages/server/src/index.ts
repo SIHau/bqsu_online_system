@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
-import { googleKeys } from '@bqsu/core';
+import { BANQIAO_STUDENT_FORMAT, googleKeys } from '@bqsu/core';
 import type { GoogleConfig } from '@bqsu/core';
 import { handleAuth, json } from './http';
+import type { LoginRules } from './auth';
 
 /**
  * 平台 Worker。這一輪只有登入（/api/auth/*）；網頁由 assets 提供。
@@ -37,6 +38,8 @@ export class AuthStore extends DurableObject<Env> {
       },
       config: googleConfig(this.env),
       trust: async (force) => ({ googleKeys: await googleKeys(force) }),
+      // 網站設定（學號格式、機關帳號）由中央管理改；還沒設定時用板中的預設
+      rules: async () => ({ studentFormat: BANQIAO_STUDENT_FORMAT, organAccounts: [], ...((await storage.get<Partial<LoginRules>>('settings:login')) ?? {}) }),
       now: () => Date.now(),
     });
     return res ?? json({ error: '找不到' }, 404);

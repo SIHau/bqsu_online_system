@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { deviceKeyNonce, verifyActionSignature } from '@bqsu/core';
+import { BANQIAO_STUDENT_FORMAT, deviceKeyNonce, verifyActionSignature } from '@bqsu/core';
 import { fakeGoogleIssuer } from '@bqsu/core/testing';
 import type { GoogleConfig } from '@bqsu/core';
 import { handleAuth } from '@bqsu/server/src/http';
 import { memoryStore as serverStore } from '@bqsu/server/src/memoryStore';
-import { describeDevice, initAuth, loadDevice, signChange, signOut, startLogin } from './auth';
+import { describeDevice, initAuth, loadDevice, signChange, signOut, signOutEverywhere, startLogin } from './auth';
 import type { AuthApi, AuthEnv } from './auth';
 import { indexedDbStore, memoryStore, memoryTabStore } from './storage';
 import { parseGoogleConfig } from './googleConfig';
@@ -20,7 +20,7 @@ beforeAll(async () => {
 /** 用真正的伺服器程式（記憶體儲存）當後端 */
 function fakeServer(clock: { now: number }) {
   const store = serverStore();
-  const deps = { store, config, trust: async () => ({ googleKeys: [google.jwk] }), now: () => clock.now };
+  const deps = { store, config, trust: async () => ({ googleKeys: [google.jwk] }), rules: async () => ({ studentFormat: BANQIAO_STUDENT_FORMAT, organAccounts: [] }), now: () => clock.now };
   const req = async (path: string, init: RequestInit, token?: string) => {
     const r = (await handleAuth(new Request(`https://site.example${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) } }), path, deps))!;
     return { status: r.status, body: (await r.json()) as any };
@@ -40,25 +40,45 @@ function fakeServer(clock: { now: number }) {
     async logout(token) {
       await req('/api/auth/logout', { method: 'POST' }, token);
     },
+    async signOutDevice(token, deviceId) {
+      await req('/api/auth/devices/signout', { method: 'POST', body: JSON.stringify({ deviceId }) }, token);
+    },
+    async signOutAll(token) {
+      await req('/api/auth/devices/signout-all', { method: 'POST' }, token);
+    },
+    async renameDevice(token, deviceId, label) {
+      await req('/api/auth/devices/rename', { method: 'POST', body: JSON.stringify({ deviceId, label }) }, token);
+    },
+    async setPrefs(token, prefs) {
+      await req('/api/auth/prefs', { method: 'POST', body: JSON.stringify(prefs) }, token);
+    },
   };
   return { api, req, setDown: (v: boolean) => void (down = v) };
 }
 
 function fakeBrowser(server: ReturnType<typeof fakeServer>, clock: { now: number }, label = 'Chrome · Windows') {
-  const b = { store: memoryStore(), tab: memoryTabStore(), assigned: '', hash: '#vote/AB12' };
+  const b = { store: memoryStore(), tab: memoryTabStore(), assigned: '', url: '/vote/AB12', hash: '' };
   const env: AuthEnv = {
     store: b.store,
     tab: b.tab,
     api: server.api,
     location: {
       origin: 'https://site.example',
-      pathname: '/',
+      get pathname() {
+        return b.url.split('?')[0];
+      },
+      get search() {
+        return b.url.includes('?') ? `?${b.url.split('?')[1]}` : '';
+      },
       get hash() {
         return b.hash;
       },
       assign: (u) => void (b.assigned = u),
     },
-    replaceHash: (h) => void (b.hash = h),
+    replaceUrl: (p) => {
+      b.url = p;
+      b.hash = '';
+    },
     now: () => clock.now,
     randomId: () => 'state-1',
     deviceLabel: () => label,
@@ -69,13 +89,16 @@ function fakeBrowser(server: ReturnType<typeof fakeServer>, clock: { now: number
 async function googleReturns(b: ReturnType<typeof fakeBrowser>, over: Record<string, unknown> = {}) {
   const device = await loadDevice(b.store);
   const state = new URL(b.assigned).searchParams.get('state');
-  const token = await google.sign({ iss: 'https://accounts.google.com', aud: 'client-1', sub: '1001', email: 'a310001@school.edu.tw', hd: 'school.edu.tw', name: '王小明', nonce: deviceKeyNonce(device.id), exp: T0 / 1000 + 3600, ...over });
+  const token = await google.sign({ iss: 'https://accounts.google.com', aud: 'client-1', sub: '1001', email: '310001@school.edu.tw', hd: 'school.edu.tw', name: '王小明', nonce: deviceKeyNonce(device.id), exp: T0 / 1000 + 3600, ...over });
   b.hash = `#state=${state}&id_token=${token}`;
 }
 
-async function signedIn(server: ReturnType<typeof fakeServer>, clock: { now: number }, label?: string) {
+async function signedIn(server: ReturnType<typeof fakeServer>, clock: { now: number }, label?: string, shared = false) {
   const b = fakeBrowser(server, clock, label);
-  await startLogin(b.env, config);
+  await startLogin(b.env, config, { shared });
+  // Google 交回網站根目錄
+  expect(new URL(b.assigned).searchParams.get('redirect_uri')).toBe('https://site.example/');
+  b.url = '/';
   await googleReturns(b);
   return { b, s: await initAuth(b.env) };
 }
@@ -92,7 +115,8 @@ describe('登入模組', () => {
     expect(s.error).toBeUndefined();
     expect(s.token).toBeTruthy();
     expect(s.account).toMatchObject({ actor: 'person:google:1001', name: '王小明' });
-    expect(b.hash).toBe('#vote/AB12');
+    expect(b.url).toBe('/vote/AB12');
+    expect(s.account).toMatchObject({ kind: 'student', grade: '高三' });
     // 重新載入：用保存的憑證向伺服器確認
     const again = await initAuth(b.env);
     expect(again.account?.actor).toBe('person:google:1001');
@@ -123,7 +147,7 @@ describe('登入模組', () => {
     expect(phone.s.newDevice).toBe(false);
     expect(laptop.s.newDevice).toBe(true);
     expect(laptop.s.account?.devices?.map((d) => d.label)).toEqual(['Chrome · Windows', 'Safari · iPhone']);
-    await server.req('/api/auth/devices/signout', { method: 'POST', body: JSON.stringify({ deviceId: phone.s.device.id }) }, laptop.s.token);
+    await server.api.signOutDevice(laptop.s.token!, phone.s.device.id);
     expect((await initAuth(phone.b.env)).account).toBeUndefined();
     expect((await initAuth(laptop.b.env)).account).toBeDefined();
   });
@@ -137,7 +161,7 @@ describe('登入模組', () => {
     expect(await initAuth(b.env)).toMatchObject({ error: '登入狀態不符，請重新登入' });
   });
 
-  it('非學校帳號：伺服器拒絕，顯示原因', async () => {
+  it('非學校帳號、老師帳號：伺服器拒絕，顯示原因', async () => {
     const clock = { now: T0 };
     const b = fakeBrowser(fakeServer(clock), clock);
     await startLogin(b.env, config);
@@ -145,6 +169,30 @@ describe('登入模組', () => {
     const s = await initAuth(b.env);
     expect(s.account).toBeUndefined();
     expect(s.error).toMatch('學校網域');
+    await startLogin(b.env, config);
+    await googleReturns(b, { email: 'teacher.lin@school.edu.tw' });
+    expect((await initAuth(b.env)).error).toMatch('只有學生的學校帳號');
+  });
+
+  it('公用電腦：登入只存在這個分頁，關掉分頁就沒了', async () => {
+    const clock = { now: T0 };
+    const server = fakeServer(clock);
+    const { b, s } = await signedIn(server, clock, 'Chrome · Windows', true);
+    expect(s).toMatchObject({ shared: true, account: { actor: 'person:google:1001' } });
+    expect((await initAuth(b.env)).shared).toBe(true);
+    // 關掉分頁 = 分頁的暫存清空
+    b.tab.delete('auth.shared');
+    expect((await initAuth(b.env)).account).toBeUndefined();
+  });
+
+  it('全部裝置都登出', async () => {
+    const clock = { now: T0 };
+    const server = fakeServer(clock);
+    const phone = await signedIn(server, clock, 'Safari · iPhone');
+    const laptop = await signedIn(server, clock, 'Chrome · Windows');
+    await signOutEverywhere(laptop.b.env, laptop.s);
+    expect((await initAuth(phone.b.env)).account).toBeUndefined();
+    expect((await initAuth(laptop.b.env)).account).toBeUndefined();
   });
 
   it('登出後憑證失效，裝置鑰不變', async () => {

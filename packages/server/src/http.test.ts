@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { deviceKeyNonce, generateKeyPair } from '@bqsu/core';
+import { BANQIAO_STUDENT_FORMAT, deviceKeyNonce, generateKeyPair } from '@bqsu/core';
 import { fakeGoogleIssuer } from '@bqsu/core/testing';
 import type { RsaJwk } from '@bqsu/core';
 import { handleAuth } from './http';
@@ -25,6 +25,7 @@ function deps(keys: { cached: RsaJwk[] }): AuthDeps & { fetched: number } {
       }
       return { googleKeys: keys.cached };
     },
+    rules: async () => ({ studentFormat: BANQIAO_STUDENT_FORMAT, organAccounts: [] }),
     now: () => T0,
   };
   return d;
@@ -40,7 +41,7 @@ const call = (d: AuthDeps, path: string, init: RequestInit & { token?: string } 
 describe('/api/auth', () => {
   it('登入、查自己、登出', async () => {
     const d = deps({ cached: [] });
-    const idToken = await google.sign({ iss: 'https://accounts.google.com', aud: 'client-1', sub: '7', email: 'a@school.edu.tw', hd: 'school.edu.tw', nonce: deviceKeyNonce(device), exp: T0 / 1000 + 3600 });
+    const idToken = await google.sign({ iss: 'https://accounts.google.com', aud: 'client-1', sub: '7', email: '310001@school.edu.tw', hd: 'school.edu.tw', nonce: deviceKeyNonce(device), exp: T0 / 1000 + 3600 });
     const login = await call(d, '/api/auth/login', { method: 'POST', body: JSON.stringify({ idToken, deviceId: device, deviceLabel: 'Chrome · Windows' }) });
     expect(login.status).toBe(200);
     // 第一次遇到這把 Google 金鑰：自動重新取得一次

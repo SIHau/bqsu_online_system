@@ -14,3 +14,4 @@ export * from './policy';
 export * from './governance';
 export * from './login';
 export * from './action';
+export * from './student';

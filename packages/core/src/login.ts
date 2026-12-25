@@ -7,7 +7,7 @@ import type { GoogleClaims, GoogleConfig, IdentityTrust } from './identity';
  * 平台、議員手機投票、選舉投票與參選登記都用同一個流程：
  * - 身分只看學校 Google 帳號：伺服器用 verifyLogin 驗過 id_token 後發登入憑證；
  * - nonce 是這台裝置鑰的 hash，id_token 被別台裝置撿到也換不到憑證，伺服器也因此知道是哪台裝置登入；
- * - state 帶著「登入完回到哪一頁、用哪種帳號」，Google 交回來時只有一個地方接。
+ * - state 帶著「登入完回到哪一頁、用哪種帳號」；Google 一律交回網站根目錄（只要登記一個轉址網址），再換回原本那一頁。
  */
 
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -18,7 +18,7 @@ export type LoginPurpose = 'member' | 'organ';
 /** 發起登入時存在這個分頁的資料；Google 交回 id_token 時網址的 # 會被蓋掉，靠它回到原本的頁面 */
 export interface LoginRequest {
   state: string;
-  /** 登入前的網址 #，例：#vote/AB12 */
+  /** 登入前的頁面路徑，例：/vote/AB12 */
   returnTo: string;
   purpose: LoginPurpose;
 }
@@ -50,11 +50,14 @@ export type LoginCallback =
   | { kind: 'error'; message: string; returnTo: string }
   | { kind: 'token'; idToken: string; returnTo: string; purpose: LoginPurpose };
 
-/** 不是登入回來的網址，回傳 none；returnTo 只接受 # 開頭的頁面，避免被導到別的網站 */
+/** 站內路徑：/ 開頭、不是 // 或 /\（那會變成別的網站），不含 # */
+export const isSitePath = (p: string) => /^\/(?![/\\])[^#]*$/.test(p);
+
+/** 不是登入回來的網址，回傳 none；returnTo 只接受站內路徑，避免被導到別的網站。Google 把結果放在網址的 # 交回 */
 export function readLoginCallback(hash: string, saved: LoginRequest | null): LoginCallback {
   if (!/[#&](id_token|error)=/.test(hash.startsWith('#') ? hash : `#${hash}`)) return { kind: 'none' };
   const params = new URLSearchParams(hash.replace(/^#/, ''));
-  const returnTo = saved && /^#[^#]*$/.test(saved.returnTo) && !saved.returnTo.includes('id_token=') ? saved.returnTo : '';
+  const returnTo = saved && isSitePath(saved.returnTo) && !saved.returnTo.includes('id_token=') ? saved.returnTo : '/';
   const error = params.get('error');
   if (error) return { kind: 'error', message: error === 'access_denied' ? '已取消登入' : `Google 登入失敗（${error}）`, returnTo };
   if (!saved || !saved.state || params.get('state') !== saved.state) return { kind: 'error', message: '登入狀態不符，請重新登入', returnTo };

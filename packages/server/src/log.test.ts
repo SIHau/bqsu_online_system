@@ -6,7 +6,7 @@ import type { Account, Device } from './auth';
 const T0 = Date.parse('2026-12-24T08:00:00Z');
 const phone = generateKeyPair();
 const device: Device = { id: phone.id, label: 'Safari · iPhone', firstSeen: '', lastSeen: '' };
-const me = { account: { actor: 'person:google:1', email: 'a@school.edu.tw', firstSeen: '', lastSeen: '', devices: [device] } satisfies Account, device };
+const me = { account: { actor: 'person:google:1', email: '310001@school.edu.tw', kind: 'student', firstSeen: '', lastSeen: '', devices: [device] } satisfies Account, device };
 const at = new Date(T0).toISOString();
 
 describe('修改紀錄', () => {
