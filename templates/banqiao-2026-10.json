@@ -1,0 +1,372 @@
+{
+  "v": 1,
+  "type": "studentgov.policy",
+  "name": "新北市立板橋高級中學學生聯合自治會",
+  "version": "2026-10",
+  "basis": [
+    "新北市立板橋高級中學學生聯合自治會組織章程（2025-08-01 生效）",
+    "學生議會組織法（114-01-09 修正）",
+    "學生議會處務規程",
+    "學生評議委員會組織法",
+    "學生選舉委員會組織法"
+  ],
+  "organs": [
+    {
+      "id": "student-union",
+      "name": "學生會",
+      "basis": "組織章程第二十七條"
+    },
+    {
+      "id": "council",
+      "name": "學生議會",
+      "basis": "組織章程第三十四條"
+    },
+    {
+      "id": "tribunal",
+      "name": "學生評議會",
+      "basis": "組織章程第五十條"
+    },
+    {
+      "id": "election-commission",
+      "name": "學生選舉委員會",
+      "basis": "組織章程第三十一條"
+    }
+  ],
+  "offices": [
+    {
+      "id": "student-union/president",
+      "organ": "student-union",
+      "name": "學生會會長",
+      "seats": 1,
+      "head": true,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "meeting.attend",
+        "notice.publish",
+        "site.edit",
+        "petition.handle",
+        "bill.propose",
+        "law.promulgate",
+        "store.manage"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "election-commission/chair"
+      ],
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "termRequired": true,
+      "basis": "組織章程第十三條、第十六條、第二十六條（選委會公告當選）；第五十八條（彈劾解職）"
+    },
+    {
+      "id": "student-union/vice-president",
+      "organ": "student-union",
+      "name": "學生會副會長",
+      "seats": 1,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "meeting.attend"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "election-commission/chair"
+      ],
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "termRequired": true,
+      "basis": "組織章程第二十四條、第二十六條（與會長同選，選委會公告當選）；缺位補選經議會同意的程序尚未納入"
+    },
+    {
+      "id": "student-union/clerk",
+      "organ": "student-union",
+      "name": "收發文承辦人",
+      "seats": 3,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "petition.handle"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "student-union/president"
+      ],
+      "dismissBy": [
+        "student-union/president",
+        "tribunal/convener"
+      ],
+      "basis": "組織章程第二十條（會長依法任免學生會各幹部）"
+    },
+    {
+      "id": "council/speaker",
+      "organ": "council",
+      "name": "議長",
+      "seats": 1,
+      "head": true,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "meeting.convene",
+        "notice.publish"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "council/speaker",
+        "council/deputy-speaker",
+        "council/secretary-general"
+      ],
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "termRequired": true,
+      "basis": "組織章程第三十五條、學生議會組織法第七條（議員互選，任期一學期；由主持或秘書長宣告互選結果）"
+    },
+    {
+      "id": "council/deputy-speaker",
+      "organ": "council",
+      "name": "副議長",
+      "seats": 1,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "meeting.convene"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "council/speaker"
+      ],
+      "consentBy": [
+        "council/speaker",
+        "council/deputy-speaker"
+      ],
+      "consentLabel": "學生議會大會同意",
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "termRequired": true,
+      "basis": "學生議會組織法第八條（議長提名，經大會同意後任命）"
+    },
+    {
+      "id": "council/secretary-general",
+      "organ": "council",
+      "name": "秘書長",
+      "seats": 1,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "meeting.convene",
+        "notice.publish",
+        "site.edit",
+        "law.manage",
+        "petition.handle"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "council/speaker"
+      ],
+      "consentBy": [
+        "council/speaker",
+        "council/deputy-speaker"
+      ],
+      "consentLabel": "學生議會大會同意",
+      "dismissBy": [
+        "council/speaker",
+        "tribunal/convener"
+      ],
+      "basis": "學生議會處務規程（議長遴選報告大會，經大會同意後任命）"
+    },
+    {
+      "id": "council/clerk",
+      "organ": "council",
+      "name": "收發文承辦人",
+      "seats": 3,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "petition.handle"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "council/secretary-general"
+      ],
+      "dismissBy": [
+        "council/secretary-general"
+      ],
+      "basis": "學生議會處務規程（處室人員由秘書長直接任命）"
+    },
+    {
+      "id": "council/member",
+      "organ": "council",
+      "name": "學生議員",
+      "powers": [
+        "meeting.vote",
+        "bill.propose"
+      ],
+      "appointBy": [
+        "election-commission/chair"
+      ],
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "termRequired": true,
+      "basis": "組織章程第三十七條、學生議員選舉條例（選委會公告當選）"
+    },
+    {
+      "id": "tribunal/member",
+      "organ": "tribunal",
+      "name": "評議委員",
+      "seats": 5,
+      "powers": [
+        "case.judge"
+      ],
+      "appointBy": [
+        "student-union/president"
+      ],
+      "consentBy": [
+        "council/speaker",
+        "council/deputy-speaker"
+      ],
+      "consentLabel": "學生議會同意",
+      "termRequired": true,
+      "basis": "組織章程第五十條（會長提名五位，經學生議會同意任命，任期一學年）"
+    },
+    {
+      "id": "tribunal/convener",
+      "organ": "tribunal",
+      "name": "召集委員",
+      "seats": 1,
+      "head": true,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "notice.publish",
+        "case.manage"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "tribunal/member"
+      ],
+      "termRequired": true,
+      "basis": "學生評議委員會組織法（召集委員綜理會務，由評議委員互推；由評議委員宣告結果）"
+    },
+    {
+      "id": "tribunal/secretary-general",
+      "organ": "tribunal",
+      "name": "秘書長",
+      "seats": 1,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "notice.publish",
+        "case.manage"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "tribunal/convener"
+      ],
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "basis": "學生評議委員會組織法（秘書長承召委之命處理會務）"
+    },
+    {
+      "id": "election-commission/chair",
+      "organ": "election-commission",
+      "name": "主任委員",
+      "seats": 1,
+      "head": true,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "election.run",
+        "notice.publish"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "student-union/president"
+      ],
+      "consentBy": [
+        "council/speaker",
+        "council/deputy-speaker"
+      ],
+      "consentLabel": "學生議會同意",
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "termRequired": true,
+      "basis": "學生選舉委員會組織法（會長提名時指定主任委員，經學生議會同意後任命，任期一年）"
+    },
+    {
+      "id": "election-commission/vice-chair",
+      "organ": "election-commission",
+      "name": "副主任委員",
+      "seats": 1,
+      "powers": [
+        "doc.send",
+        "doc.receive",
+        "election.run"
+      ],
+      "caretakerPowers": [
+        "doc.receive"
+      ],
+      "appointBy": [
+        "student-union/president"
+      ],
+      "consentBy": [
+        "council/speaker",
+        "council/deputy-speaker"
+      ],
+      "consentLabel": "學生議會同意",
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "termRequired": true,
+      "basis": "學生選舉委員會組織法"
+    },
+    {
+      "id": "election-commission/member",
+      "organ": "election-commission",
+      "name": "委員",
+      "seats": 9,
+      "powers": [
+        "election.run"
+      ],
+      "appointBy": [
+        "student-union/president"
+      ],
+      "consentBy": [
+        "council/speaker",
+        "council/deputy-speaker"
+      ],
+      "consentLabel": "學生議會同意",
+      "dismissBy": [
+        "tribunal/convener"
+      ],
+      "termRequired": true,
+      "basis": "學生選舉委員會組織法（委員五至九人）"
+    }
+  ]
+}
