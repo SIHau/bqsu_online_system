@@ -36,7 +36,7 @@ const deps: CouncilDeps = {
   store: serverStore(),
   whoami: async () => ({ account, device: { id: deviceId, label: '預覽', firstSeen: at, lastSeen: at } }) as never,
   can: async () => true,
-  organs: async () => (template as { organs: Array<{ id: string; name: string }> }).organs.map((o) => ({ id: o.id, name: o.name })),
+  organs: async () => (template as { organs: Array<{ id: string; name: string }> }).organs.filter((o) => o.id === 'council').map((o) => ({ id: o.id, name: o.name })),
   now: () => Date.now(),
   newId: () => `p${Date.now().toString(36)}${++seq}`,
   notify: (_organ, msg: LiveMessage) => sockets.forEach((s) => s.push(msg)),

@@ -37,9 +37,6 @@ export function OrganPage({ organ, tab }: { organ: string; tab: string }) {
   return (
     <>
       <section className="card">
-        <p className="small muted">
-          <a href="/council">議事</a>
-        </p>
         <h1>
           {settings.term}
           {settings.name}
