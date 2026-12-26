@@ -888,6 +888,9 @@ button.link {
 .table.roster td:last-child .row {
   flex-wrap: nowrap;
 }
+.table.roster td:last-child button {
+  white-space: nowrap;
+}
 .table.roster .check {
   white-space: nowrap;
 }

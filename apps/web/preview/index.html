@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      // 和正式網站一樣先套用深色／淺色；外框已經指定時照外框
+      try {
+        var r = document.documentElement;
+        if (!r.dataset.theme) {
+          var t = localStorage.getItem('bqsu.theme');
+          r.dataset.theme = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+        }
+      } catch (e) {}
+    </script>
     <title>議事預覽</title>
     <meta name="claude:search" content="板橋高中學聯會數位系統議事模組的可操作預覽。可以編輯議員名單、建立會議、開會簽到與表決、看手機投票與投影畫面。資料只存在這個分頁，重新整理就重設。" />
   </head>
