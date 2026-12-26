@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:preview": "VITE_PREVIEW=1 VITE_GOOGLE_CLIENT_ID=preview VITE_GOOGLE_HOSTED_DOMAIN=school.edu.tw vite build --base ./ --outDir dist-preview --emptyOutDir"
   },
   "dependencies": {
     "@bqsu/core": "*",

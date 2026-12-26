@@ -1017,3 +1017,21 @@ button.choice {
     overflow-x: auto;
   }
 }
+
+/* 預覽模式的工具列 */
+.preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.preview-bar button {
+  min-height: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+}
