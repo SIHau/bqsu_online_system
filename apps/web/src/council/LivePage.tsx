@@ -60,7 +60,7 @@ export function LivePage({ organ, id }: { organ: string; id: string }) {
     <>
       <section className="card">
         <p className="small muted">
-          <a href={`/council/${organ}`}>{settings.name}</a> › <a href={`/council/${organ}/sittings/${sitting.id}`}>會議與議程</a>
+          <a href={`/council/${organ}/sittings`}>{settings.name}的會議</a> › <a href={`/council/${organ}/sittings/${sitting.id}`}>會議與議程</a>
         </p>
         <h1>{sittingName(settings, sitting)}</h1>
         <div className="row">

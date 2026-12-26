@@ -865,6 +865,50 @@ button.link {
   box-sizing: border-box;
 }
 
+.form.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.table.roster td {
+  vertical-align: top;
+}
+.table.roster input:not([type='checkbox']),
+.table.roster select {
+  width: 100%;
+}
+.stack-cell {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 12rem;
+}
+.checks {
+  display: flex;
+  gap: 0.6rem;
+  white-space: nowrap;
+}
+.table.roster td:last-child .row {
+  flex-wrap: nowrap;
+}
+.table.roster td:last-child button {
+  white-space: nowrap;
+}
+.table.roster .check {
+  white-space: nowrap;
+}
+.check-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  max-width: 22rem;
+}
+.table.roster select {
+  min-width: 7rem;
+}
+.add-member {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+  margin-top: 0.5rem;
+}
+
 /* 手機投票 */
 .vote-page {
   max-width: 520px;

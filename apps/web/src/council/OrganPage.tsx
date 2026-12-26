@@ -10,12 +10,12 @@ import { RosterTab } from './RosterTab';
 import { SettingsTab } from './SettingsTab';
 
 const TABS = [
-  { id: 'sittings', label: '會議', path: '' },
-  { id: 'roster', label: '名冊', path: '/roster' },
+  { id: 'roster', label: '議員名單', path: '' },
+  { id: 'sittings', label: '會議', path: '/sittings' },
   { id: 'settings', label: '議事設定', path: '/settings' },
 ] as const;
 
-/** 一個機關的議事：會議列表、名冊、議事設定 */
+/** 一個機關的議事：議員名單（第一頁）、會議列表、議事設定 */
 export function OrganPage({ organ, tab }: { organ: string; tab: string }) {
   const api = useCouncilApi();
   const { data, error, setData, reload } = useLoad(() => api.organ(organ), [api, organ]);
@@ -37,9 +37,6 @@ export function OrganPage({ organ, tab }: { organ: string; tab: string }) {
   return (
     <>
       <section className="card">
-        <p className="small muted">
-          <a href="/council">議事</a>
-        </p>
         <h1>
           {settings.term}
           {settings.name}

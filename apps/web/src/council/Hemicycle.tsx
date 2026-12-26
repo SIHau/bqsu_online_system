@@ -9,7 +9,7 @@ const STATE_NAMES = { present: '出席', proxy: '請假（委託代理）', leav
  * 半圓座位圖（和舊系統同樣的大小與畫法）：同黨團坐在一起，依黨團顏色上色，未出席的座位變淡；
  * 記名表決時依每位議員的選擇上色。從缺排在最右邊，畫虛線圈。big：投影畫面用的大尺寸。
  */
-export function Hemicycle({ seats, settings, big }: { seats: Seat[]; settings: Pick<CouncilSettings, 'parties'>; big?: boolean }) {
+export function Hemicycle({ seats, settings, big, roster }: { seats: Seat[]; settings: Pick<CouncilSettings, 'parties'>; big?: boolean; roster?: boolean }) {
   if (!seats.length) return null;
   const r = seats[0].r;
   const pad = r + 0.02;
@@ -43,7 +43,7 @@ export function Hemicycle({ seats, settings, big }: { seats: Seat[]; settings: P
           );
         })}
         <text x={0} y={1 + pad - 0.04} textAnchor="middle" className="hc-total">
-          {choices ? `${people.filter((s) => s.choice).length} / ${here.length}` : `${here.length} / ${people.length}`}
+          {choices ? `${people.filter((s) => s.choice).length} / ${here.length}` : roster ? `${people.length} / ${seats.length}` : `${here.length} / ${people.length}`}
         </text>
       </svg>
       <figcaption>
@@ -58,12 +58,12 @@ export function Hemicycle({ seats, settings, big }: { seats: Seat[]; settings: P
             : [
                 ...used.map((p) => (
                   <li key={p.id}>
-                    <PartyDot settings={settings} party={p.id} /> {p.name} {people.filter((s) => s.party === p.id && (s.state === 'present' || s.state === 'proxy')).length}/{people.filter((s) => s.party === p.id).length}
+                    <PartyDot settings={settings} party={p.id} /> {p.name} {roster ? '' : `${people.filter((s) => s.party === p.id && (s.state === 'present' || s.state === 'proxy')).length}/`}{people.filter((s) => s.party === p.id).length}
                   </li>
                 )),
                 noParty.length > 0 && (
                   <li key="none">
-                    <PartyDot settings={settings} /> 無黨團 {noParty.filter((s) => s.state === 'present' || s.state === 'proxy').length}/{noParty.length}
+                    <PartyDot settings={settings} /> 無黨團 {roster ? '' : `${noParty.filter((s) => s.state === 'present' || s.state === 'proxy').length}/`}{noParty.length}
                   </li>
                 ),
               ]}
@@ -73,7 +73,7 @@ export function Hemicycle({ seats, settings, big }: { seats: Seat[]; settings: P
               從缺 {vacant}
             </li>
           )}
-          {!choices && <li className="muted">淡色：未出席；白點：委託代理</li>}
+          {!choices && !roster && <li className="muted">淡色：未出席；白點：委託代理</li>}
         </ul>
       </figcaption>
     </figure>

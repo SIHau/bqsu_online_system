@@ -51,7 +51,8 @@ export class AuthStore extends DurableObject<Env> {
 }
 
 /** 能開會的機關：治理帳本搬過來前先用板中範本的機關 */
-const ORGANS = (template as { organs: Array<{ id: string; name: string }> }).organs.map((o) => ({ id: o.id, name: o.name }));
+/** 開會功能只給學生議會用（使用者 2026-12-26）；其他機關不開放 */
+const ORGANS = (template as { organs: Array<{ id: string; name: string }> }).organs.filter((o) => o.id === 'council').map((o) => ({ id: o.id, name: o.name }));
 
 /** 議事資料（每個機關的設定與每場會議）都在同一個實例 */
 export class CouncilStore extends DurableObject<Env> {
