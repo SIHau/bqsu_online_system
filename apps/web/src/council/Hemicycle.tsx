@@ -7,31 +7,31 @@ const STATE_NAMES = { present: '出席', proxy: '請假（委託代理）', leav
 
 /** 半圓座位圖。showChoices：顯示記名表決每個座位的選擇 */
 export function Hemicycle({ seats, settings, legend = true }: { seats: Seat[]; settings: Pick<CouncilSettings, 'parties'>; legend?: boolean }) {
-  const r = Math.min(0.06, 1.7 / (seats.length + 12));
+  const r = seats[0]?.r ?? 0.1;
   const used = settings.parties.filter((p) => seats.some((s) => s.party === p.id));
   const noParty = seats.some((s) => s.person && !s.party);
   const choices = seats.some((s) => s.choice);
   return (
     <figure className="hemicycle">
-      <svg viewBox={`${-1 - r * 1.5} ${-r * 1.5} ${2 + r * 3} ${1 + r * 3}`} role="img" aria-label="座位圖">
+      <svg viewBox={`${-1 - r * 1.2} ${-r * 1.2} ${2 + r * 2.4} ${1 + r * 2.4}`} role="img" aria-label="座位圖">
         {seats.map((s, i) => {
           const cx = s.x;
           const cy = 1 - s.y;
           const title = s.person ? `${s.name}${STATE_NAMES[s.state] ? `（${STATE_NAMES[s.state]}）` : ''}${s.choice ? `：${CHOICE_NAMES[s.choice]}` : ''}` : '從缺';
-          if (!s.person) return <circle key={i} cx={cx} cy={cy} r={r * 0.85} fill="none" stroke="#ced4da" strokeWidth={r * 0.18} strokeDasharray={`${r * 0.4} ${r * 0.3}`}><title>{title}</title></circle>;
+          if (!s.person) return <circle key={i} cx={cx} cy={cy} r={r} fill="#f1f3f5" stroke="#ced4da" strokeWidth={r * 0.12} strokeDasharray={`${r * 0.35} ${r * 0.25}`}><title>{title}</title></circle>;
           if (s.choice)
             return (
-              <circle key={i} cx={cx} cy={cy} r={r * 0.85} fill={CHOICE_COLORS[s.choice]} stroke={s.color} strokeWidth={r * 0.3}>
+              <circle key={i} cx={cx} cy={cy} r={r} fill={CHOICE_COLORS[s.choice]} stroke={s.color} strokeWidth={r * 0.22}>
                 <title>{title}</title>
               </circle>
             );
           const faded = s.state === 'absent' || s.state === 'unknown';
           return (
             <g key={i}>
-              <circle cx={cx} cy={cy} r={r * 0.85} fill={s.state === 'leave' ? '#fff' : s.color} fillOpacity={faded ? 0.25 : 1} stroke={s.color} strokeWidth={r * 0.2}>
+              <circle cx={cx} cy={cy} r={r} fill={s.state === 'leave' ? '#fff' : s.color} fillOpacity={faded ? 0.25 : 1} stroke={s.color} strokeWidth={r * 0.16}>
                 <title>{title}</title>
               </circle>
-              {s.state === 'proxy' && <circle cx={cx} cy={cy} r={r * 0.3} fill="#fff" />}
+              {s.state === 'proxy' && <circle cx={cx} cy={cy} r={r * 0.35} fill="#fff" />}
             </g>
           );
         })}

@@ -11,19 +11,44 @@ export interface SeatPos {
   y: number;
 }
 
-/** 座位位置：圓心 (0,0)，半徑 0.35～1，y 向上為正；從左（角度 π）排到右（角度 0） */
-export function seatPositions(total: number): SeatPos[] {
-  if (total <= 0) return [];
-  const rows = Math.max(1, Math.min(8, Math.round(Math.sqrt(total / 3))));
-  const radii = Array.from({ length: rows }, (_, i) => (rows === 1 ? 0.8 : 0.35 + (0.65 * i) / (rows - 1)));
-  const sum = radii.reduce((a, r) => a + r, 0);
-  // 每排的座位數依半徑比例分配，四捨五入的誤差補在最外排
-  const counts = radii.map((r) => Math.max(1, Math.round((total * r) / sum)));
-  let diff = total - counts.reduce((a, n) => a + n, 0);
-  for (let i = rows - 1; diff !== 0; i = (i - 1 + rows) % rows) {
-    if (diff > 0) (counts[i]++, diff--);
-    else if (counts[i] > 1) (counts[i]--, diff++);
+/**
+ * 座位位置：圓心 (0,0)，半徑 0.35～1，y 向上為正；從左（角度 π）排到右（角度 0）。
+ * 排數依座位數決定，讓排與排、座位與座位的間距差不多，座位排得密。
+ */
+export function seatLayout(total: number): { seats: SeatPos[]; r: number } {
+  if (total <= 0) return { seats: [], r: 0.1 };
+  // 排與排的間距和同一排座位的間距一樣：從一排開始加，直到坐得下
+  const INNER = 0.35;
+  let rows = 1;
+  let radii = [0.7];
+  let gap = total > 1 ? (Math.PI * 0.7) / (total - 1) : 0.3;
+  let capacity = radii.map(() => total);
+  if (total > 12) {
+    for (rows = 2; rows <= 12; rows++) {
+      gap = (1 - INNER) / (rows - 1);
+      radii = Array.from({ length: rows }, (_, i) => INNER + gap * i);
+      capacity = radii.map((r) => Math.floor((Math.PI * r) / gap) + 1);
+      if (capacity.reduce((a, n) => a + n, 0) >= total) break;
+    }
   }
+  // 同一排座位的間距：在排距以內找最大、又坐得下的間距，各排就是平均排滿
+  let seatGap = gap;
+  if (rows > 1) {
+    const fits = (g: number) => radii.reduce((a, r) => a + Math.floor((Math.PI * r) / g) + 1, 0) >= total;
+    let lo = gap / 4;
+    let hi = gap;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) lo = mid;
+      else hi = mid;
+    }
+    seatGap = lo;
+    capacity = radii.map((r) => Math.floor((Math.PI * r) / seatGap) + 1);
+  }
+  // 多出來的座位從內排拿掉
+  const counts = [...capacity];
+  let extra = counts.reduce((a, n) => a + n, 0) - total;
+  for (let i = 0; extra > 0; i = (i + 1) % rows) if (counts[i] > 1) (counts[i]--, extra--);
   const seats: Array<SeatPos & { angle: number }> = [];
   radii.forEach((r, i) => {
     const n = counts[i];
@@ -32,13 +57,19 @@ export function seatPositions(total: number): SeatPos[] {
       seats.push({ x: r * Math.cos(angle), y: r * Math.sin(angle), angle });
     }
   });
+  // 座位大小：相鄰座位之間只留一點縫
+  const r = Math.min(0.13, 0.46 * Math.min(gap, seatGap));
   // 全部依角度由左到右排，同角度內圈在前：同一黨團才會成一個扇形
-  return seats.sort((a, b) => b.angle - a.angle || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)).map(({ x, y }) => ({ x, y }));
+  return { seats: seats.sort((a, b) => b.angle - a.angle || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)).map(({ x, y }) => ({ x, y })), r };
 }
+
+export const seatPositions = (total: number) => seatLayout(total).seats;
 
 export type SeatState = 'present' | 'proxy' | 'leave' | 'absent' | 'unknown';
 
 export interface Seat extends SeatPos {
+  /** 座位半徑（和座位位置同一個單位） */
+  r: number;
   person?: string;
   name: string;
   party?: string;
@@ -64,15 +95,15 @@ export function seatsOf(settings: CouncilSettings, s: Sitting, roll: RollEntry[]
     return i < 0 ? settings.parties.length : i;
   };
   const people = [...roll].sort((a, b) => partyRank(a.party) - partyRank(b.party) || a.order - b.order);
-  const pos = seatPositions(seatTotal(settings, s, roll));
+  const { seats: pos, r: size } = seatLayout(seatTotal(settings, s, roll));
   const named = vote && vote.method !== 'ballot';
   return pos.map((p, i) => {
     const r = people[i];
-    if (!r) return { ...p, name: '從缺', color: NO_PARTY_COLOR, state: 'unknown' };
+    if (!r) return { ...p, r: size, name: '從缺', color: NO_PARTY_COLOR, state: 'unknown' };
     const a = s.attendance[r.person];
     const here = (x?: string) => !!x && s.attendance[x]?.status === 'present';
     const state: SeatState = a?.status === 'present' ? 'present' : a?.status === 'leave' ? (here(a.proxy) ? 'proxy' : 'leave') : a?.status === 'absent' ? 'absent' : 'unknown';
     const choice = named ? vote.ballots[r.person]?.choice : undefined;
-    return { ...p, person: r.person, name: r.name, ...(r.party ? { party: r.party } : {}), color: partyColor(settings, r.party), state, ...(choice ? { choice } : {}) };
+    return { ...p, r: size, person: r.person, name: r.name, ...(r.party ? { party: r.party } : {}), color: partyColor(settings, r.party), state, ...(choice ? { choice } : {}) };
   });
 }
