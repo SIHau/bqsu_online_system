@@ -474,6 +474,248 @@ input[type='color'] {
   margin: 0.2rem 0;
 }
 
+a.button {
+  display: inline-block;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 0.45rem 0.9rem;
+  text-decoration: none;
+}
+a.button.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+button.link {
+  border: 0;
+  background: none;
+  color: var(--brand);
+  padding: 0;
+  text-decoration: underline;
+}
+.current-item {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand-soft);
+}
+.vote {
+  border-top: 1px dashed var(--line);
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+}
+.vote input[type='number'],
+.editor input[type='number'] {
+  width: 4.5rem;
+}
+.tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  align-items: baseline;
+  font-size: 1.05rem;
+}
+.hemicycle {
+  margin: 0.5rem 0;
+}
+.hemicycle svg {
+  width: 100%;
+  max-width: 420px;
+  display: block;
+  margin: 0 auto;
+}
+.hemicycle.big svg {
+  max-width: 640px;
+}
+.hc-vacant {
+  fill: transparent;
+  stroke: var(--muted);
+  stroke-width: 0.01;
+  stroke-dasharray: 0.02 0.015;
+  opacity: 0.6;
+}
+.hc-empty {
+  stroke: var(--muted);
+  stroke-width: 0.012;
+}
+.hc-total {
+  font-size: 0.13px;
+  font-weight: 700;
+  fill: var(--text);
+}
+.hemicycle.big .hc-total {
+  font-size: 0.12px;
+}
+.hc-legend {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  justify-content: center;
+  font-size: 13px;
+}
+.hemicycle.big .hc-legend {
+  font-size: 20px;
+}
+.hc-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+.hemicycle.big .hc-key,
+.hemicycle.big .dot {
+  width: 16px;
+  height: 16px;
+}
+.hc-key-vacant {
+  border: 1.5px dashed var(--muted);
+  box-sizing: border-box;
+}
+
+/* 手機投票 */
+.vote-page {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0.75rem;
+}
+.vote-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.25rem 0.25rem 0.75rem;
+}
+button.big {
+  width: 100%;
+  font-size: 1.2rem;
+  padding: 0.9rem;
+}
+.ballot {
+  margin: 0.75rem 0;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+button.choice {
+  font-size: 1.15rem;
+  padding: 1rem 0.5rem;
+  border-width: 2px;
+  font-weight: 600;
+}
+
+/* 投影畫面 */
+.screen {
+  min-height: 100vh;
+  padding: 2vh 3vw;
+  background: #fff;
+}
+.screen header h1 {
+  font-size: 2.4vw;
+}
+.screen header p {
+  font-size: 1.4vw;
+  color: var(--muted);
+  margin: 0;
+}
+.screen main {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 3vw;
+  align-items: center;
+}
+.screen .hemicycle svg {
+  max-width: none;
+}
+.screen aside h2 {
+  font-size: 2.2vw;
+}
+.screen aside p {
+  font-size: 1.4vw;
+}
+.screen .big {
+  font-size: 2.2vw;
+  font-weight: 600;
+}
+.screen .result {
+  font-size: 4vw;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+/* 議案關係文書：依學生議會樣張，左右邊界 2 cm、本文 14pt、標題 24pt */
+.motion {
+  background: #fff;
+  max-width: 21cm;
+  margin: 1rem auto;
+  padding: 2cm;
+  font-family: 'DFKai-SB', 'BiauKai', 'Kaiti TC', 'Noto Serif TC', serif;
+  font-size: 14pt;
+  line-height: 1.6;
+  border: 1px solid var(--line);
+}
+.motion p {
+  margin: 0;
+}
+.motion-header {
+  font-size: 12pt;
+}
+.motion h1 {
+  text-align: center;
+  font-size: 24pt;
+  margin: 0.5rem 0 0.75rem;
+}
+.motion .hang3 {
+  padding-left: 3em;
+  text-indent: -3em;
+}
+.motion-label {
+  margin-top: 1em !important;
+}
+.motion .hang-item {
+  padding-left: 3em;
+  text-indent: -2em;
+}
+.motion-sign {
+  margin-top: 3em !important;
+  font-size: 12pt;
+  padding-left: 11em;
+}
+.motion-sign .cont {
+  padding-left: 4em;
+}
+.motion-sign.right {
+  padding-left: 0;
+  text-align: right;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  .no-print,
+  .top,
+  .bottom-nav,
+  .notice {
+    display: none !important;
+  }
+  body,
+  .page {
+    background: #fff;
+    padding: 0;
+    margin: 0;
+    max-width: none;
+  }
+  .motion {
+    border: 0;
+    margin: 0;
+  }
+}
+
 @media (max-width: 720px) {
   .top {
     height: 48px;
@@ -501,6 +743,9 @@ input[type='color'] {
   }
   .savebar {
     bottom: calc(var(--bottom-h) + env(safe-area-inset-bottom));
+  }
+  .screen main {
+    grid-template-columns: 1fr;
   }
   .table {
     display: block;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   canManage,
+  canOperate,
   chairOf,
   finalResult,
   ITEM_KINDS,
@@ -41,6 +42,7 @@ export function SittingPage({ organ, id }: { organ: string; id: string }) {
   const { settings, canConvene, me } = data;
   const manage = canManage({ actor: me ?? '', settings, canConvene }, sitting.kind, sitting.committee);
   const editable = manage && sitting.status !== 'closed' && sitting.status !== 'cancelled';
+  const operate = canOperate({ actor: me ?? '', settings, canConvene }, sitting);
   const nameOf = (p: string) => {
     const m = settings.members.find((x) => x.person === p) ?? sitting.roll.find((x) => x.person === p);
     return m ? memberName(m) : p ? '（不在名冊上）' : '';
@@ -83,6 +85,18 @@ export function SittingPage({ organ, id }: { organ: string; id: string }) {
           )}
         </dl>
         {actError && <p className="notice error">{actError}</p>}
+        <div className="row">
+          {operate && sitting.status !== 'cancelled' && sitting.status !== 'draft' && (
+            <a className="button primary" href={`/council/${organ}/sittings/${sitting.id}/live`}>
+              {sitting.status === 'closed' ? '開會紀錄與更正' : '開會畫面'}
+            </a>
+          )}
+          {(sitting.status === 'open' || sitting.status === 'closed') && (
+            <a className="button" href={`/screen/${organ}?s=${sitting.id}`} target="_blank" rel="noreferrer">
+              投影畫面
+            </a>
+          )}
+        </div>
         {manage && (
           <div className="row">
             {editable && !editing && <button onClick={() => setEditing(true)}>編輯會議與議程</button>}
@@ -108,7 +122,7 @@ export function SittingPage({ organ, id }: { organ: string; id: string }) {
       {editing ? (
         <SittingEditor organ={organ} settings={settings} sitting={sitting} onSaved={(s) => (setSitting(s), setEditing(false))} onCancel={() => setEditing(false)} onLatest={setSitting} />
       ) : (
-        <Agenda settings={settings} sitting={sitting} />
+        <Agenda organ={organ} settings={settings} sitting={sitting} />
       )}
 
       <section className="card">
@@ -137,7 +151,7 @@ function proposerText(p?: Proposer) {
   return p ? p.name : '';
 }
 
-function Agenda({ settings, sitting }: { settings: CouncilSettings; sitting: Sitting }) {
+function Agenda({ organ, settings, sitting }: { organ: string; settings: CouncilSettings; sitting: Sitting }) {
   const items = orderedItems(sitting);
   return (
     <section className="card">
@@ -154,6 +168,11 @@ function Agenda({ settings, sitting }: { settings: CouncilSettings; sitting: Sit
                 <p className="small muted">
                   {itemLabel(sitting, item)}　{ITEM_KINDS.find((k) => k.id === item.kind)?.name}
                   {item.reading && `　${item.reading}`}
+                  {item.kind !== 'report' && (
+                    <>
+                      　<a href={`/council/${organ}/sittings/${sitting.id}/doc/${item.id}`}>關係文書</a>
+                    </>
+                  )}
                 </p>
                 <p>
                   <strong>案由：</strong>

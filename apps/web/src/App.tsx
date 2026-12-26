@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { CouncilRoute } from './council/CouncilRoute';
+import { ScreenPage } from './council/ScreenPage';
+import { VotePage } from './council/VotePage';
 import { Account } from './pages/Account';
 import { Home } from './pages/Home';
 import { ForbiddenCard, LoginCard, NotFoundCard } from './shell/Cards';
@@ -15,6 +17,9 @@ const PAGES: Record<string, (rest: string[]) => ReactNode> = {
   home: () => <Home />,
   account: () => <Account />,
   council: (rest) => <CouncilRoute rest={rest} />,
+  // 每個機關固定一個投票網址；沒寫機關時是學生議會
+  vote: (rest) => <VotePage organ={rest[0] ?? 'council'} />,
+  screen: (rest) => <ScreenPage organ={rest[0] ?? 'council'} />,
 };
 
 function Router() {
