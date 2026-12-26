@@ -26,6 +26,7 @@ export interface RouteDef {
 
 export const ROUTES: RouteDef[] = [
   { id: 'home', path: '', title: '首頁', nav: { label: '首頁', icon: 'home' }, audience: 'public' },
+  { id: 'council', path: 'council', title: '議事', nav: { label: '議事', icon: 'gavel' }, audience: 'public', feature: 'council' },
   { id: 'account', path: 'account', title: '我的帳號', audience: 'member' },
 ];
 

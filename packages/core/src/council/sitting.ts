@@ -1,4 +1,4 @@
-import { memberTitles, sortedMembers, SITTING_KIND_NAMES } from './settings';
+import { memberName, memberTitles, sortedMembers, SITTING_KIND_NAMES } from './settings';
 import type { CouncilSettings, SittingKind } from './settings';
 
 /**
@@ -233,7 +233,7 @@ export function freezeRoll(settings: CouncilSettings, kind: SittingKind, committ
     .filter((m) => kind !== 'committee' || (committee && m.committees.includes(committee)))
     .map((m, i) => ({
       person: m.person,
-      name: m.name,
+      name: memberName(m),
       ...(m.email ? { email: m.email } : {}),
       titles: memberTitles(settings, m),
       ...(m.party ? { party: m.party } : {}),
