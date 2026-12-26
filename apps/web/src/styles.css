@@ -11,6 +11,12 @@
   --warn-bg: #fff6e0;
   --error: #b42318;
   --error-bg: #fdecea;
+  --error-line: #f2c4bf;
+  /* 按鈕、頭像這類實心底色（上面放白字） */
+  --brand-fill: #1f4e79;
+  --chip: #eef0f3;
+  --hero-end: #2f6ea8;
+  --scrim: #0006;
   --radius: 12px;
   --bottom-h: 64px;
   color-scheme: light;
@@ -18,6 +24,26 @@
   color: var(--text);
   background: var(--bg);
   line-height: 1.6;
+}
+/* 深色模式：跟隨系統時由 prefers-color-scheme 決定，手動選擇時寫在 <html data-theme> */
+:root[data-theme='dark'] {
+  --brand: #8cbcea;
+  --brand-soft: #1d3349;
+  --brand-fill: #2f6ea8;
+  --text: #e6e9ef;
+  --muted: #9aa4b2;
+  --line: #2f3642;
+  --bg: #12161c;
+  --card: #1b2028;
+  --warn: #f0c36b;
+  --warn-bg: #3a2f17;
+  --error: #ff8a80;
+  --error-bg: #3d1f1c;
+  --error-line: #6b302a;
+  --chip: #262c36;
+  --hero-end: #1d4f7d;
+  --scrim: #000a;
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
@@ -42,7 +68,7 @@ input {
 }
 button {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--card);
   color: var(--text);
   border-radius: 8px;
   padding: 0.45rem 0.9rem;
@@ -56,13 +82,13 @@ button:disabled {
   cursor: default;
 }
 button.primary {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
   color: #fff;
 }
 button.danger {
   color: var(--error);
-  border-color: #f2c4bf;
+  border-color: var(--error-line);
 }
 input {
   border: 1px solid var(--line);
@@ -81,7 +107,7 @@ input {
   gap: 1rem;
   padding: 0 1.25rem;
   height: 56px;
-  background: #fff;
+  background: var(--card);
   border-bottom: 1px solid var(--line);
 }
 .brand {
@@ -147,9 +173,26 @@ input {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--brand);
+  background: var(--brand-fill);
   color: #fff;
   font-size: 0.8rem;
+}
+.theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  flex: none;
+  margin-left: auto;
+}
+.theme-toggle:hover:not(:disabled) {
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 .bottom-nav {
   display: none;
@@ -179,7 +222,7 @@ input {
   justify-content: center;
 }
 .hero {
-  background: linear-gradient(135deg, var(--brand), #2f6ea8);
+  background: linear-gradient(135deg, var(--brand-fill), var(--hero-end));
   color: #fff;
   border: 0;
 }
@@ -194,7 +237,7 @@ input {
 }
 .hero button.primary {
   background: #fff;
-  color: var(--brand);
+  color: #1f4e79;
 }
 details.card summary {
   cursor: pointer;
@@ -266,7 +309,7 @@ details.card[open] summary {
   vertical-align: middle;
 }
 .tag.muted {
-  background: #eef0f3;
+  background: var(--chip);
   color: var(--muted);
 }
 .tag.warn {
@@ -324,7 +367,7 @@ details.card[open] summary {
   width: 1.2rem;
   height: 1.2rem;
   border-radius: 50%;
-  background: var(--brand);
+  background: var(--brand-fill);
   color: #fff;
   font-size: 0.7rem;
 }
@@ -337,7 +380,7 @@ span.chip {
   border: 1px solid var(--line);
   padding: 0.15rem 0.7rem;
   font-size: 0.9rem;
-  background: #fff;
+  background: var(--card);
 }
 ul.chips {
   list-style: none;
@@ -353,7 +396,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0.4rem 0.6rem;
-  background: #fff;
+  background: var(--card);
   min-width: 0;
 }
 textarea {
@@ -477,15 +520,15 @@ input[type='color'] {
 a.button {
   display: inline-block;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--card);
   color: var(--text);
   border-radius: 8px;
   padding: 0.45rem 0.9rem;
   text-decoration: none;
 }
 a.button.primary {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
   color: #fff;
 }
 button.link {
@@ -612,7 +655,7 @@ button.choice {
 .screen {
   min-height: 100vh;
   padding: 2vh 3vw;
-  background: #fff;
+  background: var(--card);
 }
 .screen header h1 {
   font-size: 2.4vw;
@@ -649,7 +692,7 @@ button.choice {
 
 /* 議案關係文書：依學生議會樣張，左右邊界 2 cm、本文 14pt、標題 24pt */
 .motion {
-  background: #fff;
+  background: var(--card);
   max-width: 21cm;
   margin: 1rem auto;
   padding: 2cm;
@@ -705,7 +748,7 @@ button.choice {
   }
   body,
   .page {
-    background: #fff;
+    background: var(--card);
     padding: 0;
     margin: 0;
     max-width: none;
@@ -735,7 +778,7 @@ button.choice {
     z-index: 10;
     height: calc(var(--bottom-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
-    background: #fff;
+    background: var(--card);
     border-top: 1px solid var(--line);
   }
   .list li {
@@ -755,13 +798,13 @@ button.choice {
     position: fixed;
     inset: 0;
     z-index: 20;
-    background: #0006;
+    background: var(--scrim);
     display: flex;
     align-items: flex-end;
   }
   .sheet-body {
     width: 100%;
-    background: #fff;
+    background: var(--card);
     border-radius: 16px 16px 0 0;
     padding: 1rem 1rem calc(var(--bottom-h) + 1rem + env(safe-area-inset-bottom));
     display: grid;

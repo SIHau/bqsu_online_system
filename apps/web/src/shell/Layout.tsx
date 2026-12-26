@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { navItems } from './routes';
 import type { NavItem, RouteDef } from './routes';
 import { useShell } from './ShellContext';
+import { THEME_LABELS, nextTheme, useTheme } from './theme';
 
 /**
  * 全站外殼：電腦版是頁首選單，手機是下方選單，兩者都從同一份路由表產生（navItems）。
@@ -29,6 +30,7 @@ export function Layout({ route, children }: { route: RouteDef | null; children: 
           ))}
         </nav>
         {shell.auth?.offline && <span className="tag warn">離線</span>}
+        <ThemeButton />
         <AccountButton />
       </header>
       <main className="page">{children}</main>
@@ -54,6 +56,22 @@ export function Layout({ route, children }: { route: RouteDef | null; children: 
         </div>
       )}
     </div>
+  );
+}
+
+/** 頁首的深色／淺色切換：每按一次換下一種，圖示顯示目前的選擇 */
+function ThemeButton() {
+  const [theme, setTheme] = useTheme();
+  const next = nextTheme(theme);
+  return (
+    <button
+      className="theme-toggle"
+      onClick={() => setTheme(next)}
+      title={`外觀：${THEME_LABELS[theme]}（按一下改成${THEME_LABELS[next]}）`}
+      aria-label={`外觀：${THEME_LABELS[theme]}，按一下改成${THEME_LABELS[next]}`}
+    >
+      <Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'auto'} />
+    </button>
   );
 }
 
