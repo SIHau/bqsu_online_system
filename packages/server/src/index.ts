@@ -2,14 +2,18 @@ import { DurableObject } from 'cloudflare:workers';
 import { BANQIAO_STUDENT_FORMAT, googleKeys } from '@bqsu/core';
 import type { GoogleConfig } from '@bqsu/core';
 import { handleAuth, json } from './http';
+import { handleCouncil } from './council';
+import type { Me } from './council';
+import template from '../../../templates/banqiao-2026-10.json';
 import type { LoginRules } from './auth';
 
 /**
- * 平台 Worker。這一輪只有登入（/api/auth/*）；網頁由 assets 提供。
+ * 平台 Worker：登入（/api/auth/*）、議事（/api/council/*）；網頁由 assets 提供。
  * 部署設定在整理部署那一輪加入。
  */
 export interface Env {
   AUTH: DurableObjectNamespace<AuthStore>;
+  COUNCIL: DurableObjectNamespace<CouncilStore>;
   ASSETS?: Fetcher;
   /** 和網頁同一組：Actions Variables GOOGLE_CLIENT_ID、GOOGLE_HOSTED_DOMAIN */
   GOOGLE_CLIENT_ID?: string;
@@ -46,10 +50,41 @@ export class AuthStore extends DurableObject<Env> {
   }
 }
 
+/** 能開會的機關：治理帳本搬過來前先用板中範本的機關 */
+const ORGANS = (template as { organs: Array<{ id: string; name: string }> }).organs.map((o) => ({ id: o.id, name: o.name }));
+
+/** 議事資料（每個機關的設定與每場會議）都在同一個實例 */
+export class CouncilStore extends DurableObject<Env> {
+  async fetch(req: Request): Promise<Response> {
+    const storage = this.ctx.storage;
+    const res = await handleCouncil(req, new URL(req.url).pathname, {
+      store: {
+        get: (k) => storage.get(k),
+        put: (k, v) => storage.put(k, v),
+        delete: (k) => storage.delete(k),
+      },
+      // 登入憑證由登入模組驗證
+      whoami: async (r) => {
+        const auth = r.headers.get('authorization');
+        if (!auth) return null;
+        const res = await this.env.AUTH.get(this.env.AUTH.idFromName('site')).fetch(new Request('https://auth/api/auth/me', { headers: { authorization: auth } }));
+        return res.ok ? ((await res.json()) as Me) : null;
+      },
+      // 治理帳本（職位與權限）搬過來前：登入的人都當測試人員，和網頁外殼的規則一樣
+      can: async () => true,
+      organs: async () => ORGANS,
+      now: () => Date.now(),
+      newId: () => crypto.randomUUID().replace(/-/g, '').slice(0, 16),
+    });
+    return res ?? json({ error: '找不到' }, 404);
+  }
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const path = new URL(req.url).pathname;
     if (path.startsWith('/api/auth/')) return env.AUTH.get(env.AUTH.idFromName('site')).fetch(req);
+    if (path === '/api/council' || path.startsWith('/api/council/')) return env.COUNCIL.get(env.COUNCIL.idFromName('site')).fetch(req);
     if (path.startsWith('/api/')) return json({ error: '找不到' }, 404);
     return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
   },

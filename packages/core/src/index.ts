@@ -15,3 +15,4 @@ export * from './governance';
 export * from './login';
 export * from './action';
 export * from './student';
+export * from './council';
