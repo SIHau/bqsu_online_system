@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { signOutEverywhere } from '../auth';
 import { MAX_MAIN_NAV, navChoices } from '../shell/routes';
 import { useShell } from '../shell/ShellContext';
+import { THEME_LABELS, useTheme } from '../shell/theme';
+import type { ThemeChoice } from '../shell/theme';
 
 const when = (iso: string) => new Date(iso).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -144,6 +146,8 @@ export function Account() {
         <p className="muted">你做過的每一筆修改（時間、哪台裝置）會列在這裡，發現不是你做的請馬上通知學聯會。各系統搬過來之後開始記錄。</p>
       </section>
 
+      <ThemeSettings />
+
       <details className="card">
         <summary>進階</summary>
         <dl className="facts">
@@ -199,6 +203,24 @@ function NavSettings({ disabled }: { disabled: boolean }) {
         {state === 'saved' && <span className="muted">已儲存</span>}
         {state !== 'idle' && state !== 'saving' && state !== 'saved' && <span className="error">{state}</span>}
       </div>
+    </section>
+  );
+}
+
+/** 外觀：深色、淺色或跟隨系統；存在這台裝置，頁首的按鈕也能切換 */
+function ThemeSettings() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <section className="card">
+      <h2>外觀</h2>
+      <div className="chips" role="radiogroup" aria-label="外觀">
+        {(Object.keys(THEME_LABELS) as ThemeChoice[]).map((t) => (
+          <button key={t} role="radio" aria-checked={theme === t} className={`chip${theme === t ? ' on' : ''}`} onClick={() => setTheme(t)}>
+            {THEME_LABELS[t]}
+          </button>
+        ))}
+      </div>
+      <p className="muted small">只影響這台裝置。也可以按頁首右上角的圖示切換。</p>
     </section>
   );
 }
