@@ -1,0 +1,27 @@
+// 平台 Worker：一個 Worker 同時提供網頁（apps/web/dist）與 /api/*（登入、議事）。
+// 部署由 .github/workflows/deploy.yml 在 main 測試通過後執行；部署前先在 repo 根目錄 npm run build 產生網頁。
+// 服務網址只由這裡決定（網頁不能改）。
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "bqsu-online-system",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "../../apps/web/dist",
+    "binding": "ASSETS",
+    // 網址是一般路徑（/council/…），不是 /api/ 的都回同一個網頁
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "AUTH", "class_name": "AuthStore" },
+      { "name": "COUNCIL", "class_name": "CouncilStore" }
+    ]
+  },
+  // Durable Object 的資料跟著 Worker 名稱與類別名稱走：改名或刪類別會清掉資料，不要隨便改
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AuthStore", "CouncilStore"] }],
+  // 自訂網域（banqiaosu.org 要在同一個 Cloudflare 帳號裡）；workers.dev 網址照樣保留
+  "routes": [{ "pattern": "banqiaosu.org", "custom_domain": true }],
+  "observability": { "enabled": true }
+}

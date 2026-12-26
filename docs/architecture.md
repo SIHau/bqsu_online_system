@@ -28,7 +28,8 @@
 | 共用核心 | `packages/core` | 簽章事件、id_token 驗證、身分碼、Policy、職位推導（從 studentgov 搬來） |
 | 登入模組 | `packages/core/src/login.ts`、`action.ts`；`packages/server`（`/api/auth/*`）；`apps/web/src/auth` | 見 [identity.md](identity.md) |
 | 平台外殼 | `apps/web` | 見 [identity.md](identity.md) |
-| 議事 | `packages/core/src/council`；`packages/server/src/council.ts`（`/api/council/*`） | 資料與 API，見 [council.md](council.md)；網頁下一輪 |
+| 議事 | `packages/core/src/council`；`packages/server/src/council.ts`（`/api/council/*`） | 見 [council.md](council.md) |
+| 部署 | `packages/server/wrangler.jsonc`、`.github/workflows/deploy.yml` | 一個 Worker，https://banqiaosu.org/，見 [deploy.md](deploy.md) |
 
 ## 整理順序
 
