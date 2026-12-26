@@ -1,4 +1,4 @@
-import { NO_PARTY_COLOR, partyColor } from '@bqsu/core';
+import { memberName, NO_PARTY_COLOR, partyColor, sortedMembers } from '@bqsu/core';
 import type { Choice, CouncilSettings, RollEntry, Sitting, Vote } from '@bqsu/core';
 
 /**
@@ -84,4 +84,11 @@ export function seatsOf(settings: CouncilSettings, s: Sitting, roll: RollEntry[]
     const choice = named ? vote.ballots[r.person]?.choice : undefined;
     return { ...p, r: size, person: r.person, name: r.name, ...(r.party ? { party: r.party } : {}), color: partyColor(settings, r.party), state, ...(choice ? { choice } : {}) };
   });
+}
+
+/** 議員名單用：全體議員（不分出缺席），依法定席次畫滿，名單不足的是從缺 */
+export function rosterSeats(settings: CouncilSettings): Seat[] {
+  const roll: RollEntry[] = sortedMembers(settings).map((m) => ({ person: m.person, name: memberName(m), titles: [], ...(m.party ? { party: m.party } : {}), order: m.order }));
+  const attendance = Object.fromEntries(roll.map((r) => [r.person, { status: 'present' as const, at: '', by: '' }]));
+  return seatsOf(settings, { kind: 'regular', attendance } as unknown as Sitting, roll);
 }

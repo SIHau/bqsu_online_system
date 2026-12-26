@@ -50,7 +50,7 @@ export function SittingPage({ organ, id }: { organ: string; id: string }) {
   const act = (type: string, body: Record<string, unknown> = {}) =>
     run(type, async () => {
       const next = await api.act(organ, sitting.id, type, body);
-      if (!next) return navigate(`/council/${organ}`);
+      if (!next) return navigate(`/council/${organ}/sittings`);
       setSitting(next);
     });
   const roll = rollOf(settings, sitting);
@@ -59,7 +59,7 @@ export function SittingPage({ organ, id }: { organ: string; id: string }) {
     <>
       <section className="card">
         <p className="small muted">
-          <a href="/council">議事</a> › <a href={`/council/${organ}`}>{settings.name}</a>
+          <a href="/council">議事</a> › <a href={`/council/${organ}/sittings`}>{settings.name}的會議</a>
         </p>
         <h1>{sittingName(settings, sitting)}</h1>
         <div className="row">

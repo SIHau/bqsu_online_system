@@ -9,6 +9,7 @@ import { ForbiddenCard, LoginCard, NotFoundCard } from './shell/Cards';
 import { Layout } from './shell/Layout';
 import { interceptLinks, usePath } from './shell/navigate';
 import { gateOf, matchRoute } from './shell/routes';
+import type { AuthEnv } from './auth';
 import { ShellProvider, useShell } from './shell/ShellContext';
 import { SITE_TITLE } from './site';
 
@@ -52,9 +53,10 @@ function Router() {
   );
 }
 
-export function App() {
+/** env：預覽版傳入假的登入環境；正式網站不傳 */
+export function App({ env }: { env?: AuthEnv } = {}) {
   return (
-    <ShellProvider>
+    <ShellProvider env={env}>
       <Router />
     </ShellProvider>
   );
