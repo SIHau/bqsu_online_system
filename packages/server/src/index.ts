@@ -3,7 +3,7 @@ import { BANQIAO_STUDENT_FORMAT, googleKeys } from '@bqsu/core';
 import type { GoogleConfig } from '@bqsu/core';
 import { handleAuth, json } from './http';
 import { handleCouncil } from './council';
-import type { Me } from './council';
+import type { LiveMessage, Me } from './council';
 import template from '../../../templates/banqiao-2026-10.json';
 import type { LoginRules } from './auth';
 
@@ -55,8 +55,40 @@ const ORGANS = (template as { organs: Array<{ id: string; name: string }> }).org
 
 /** 議事資料（每個機關的設定與每場會議）都在同一個實例 */
 export class CouncilStore extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // 畫面每隔一陣子送 ping 保持連線；不用叫醒這個實例
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  /** 即時通知：每個機關一個房間（GET /api/council/<機關>/live，WebSocket），會議有變動時通知重新讀取 */
+  private live(req: Request, organ: string): Response {
+    if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: '要用 WebSocket 連線' }, 426);
+    if (!ORGANS.some((o) => o.id === organ)) return json({ error: '找不到這個機關' }, 404);
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server, [organ]);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private notify(organ: string, msg: LiveMessage): void {
+    const text = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets(organ)) {
+      try {
+        ws.send(text);
+      } catch {
+        // 已經斷線的畫面會自己重新連線
+      }
+    }
+  }
+
+  async webSocketMessage(): Promise<void> {
+    // 畫面不會送其他訊息
+  }
+
   async fetch(req: Request): Promise<Response> {
     const storage = this.ctx.storage;
+    const m = new URL(req.url).pathname.match(/^\/api\/council\/([a-z0-9-]{1,40})\/live$/);
+    if (m) return this.live(req, m[1]);
     const res = await handleCouncil(req, new URL(req.url).pathname, {
       store: {
         get: (k) => storage.get(k),
@@ -75,6 +107,7 @@ export class CouncilStore extends DurableObject<Env> {
       organs: async () => ORGANS,
       now: () => Date.now(),
       newId: () => crypto.randomUUID().replace(/-/g, '').slice(0, 16),
+      notify: (organ, msg) => this.notify(organ, msg),
     });
     return res ?? json({ error: '找不到' }, 404);
   }

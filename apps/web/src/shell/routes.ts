@@ -28,6 +28,8 @@ export const ROUTES: RouteDef[] = [
   { id: 'home', path: '', title: '首頁', nav: { label: '首頁', icon: 'home' }, audience: 'public' },
   { id: 'council', path: 'council', title: '議事', nav: { label: '議事', icon: 'gavel' }, audience: 'public', feature: 'council' },
   { id: 'account', path: 'account', title: '我的帳號', audience: 'member' },
+  { id: 'vote', path: 'vote', title: '手機投票', audience: 'public', feature: 'council', chrome: 'bare' },
+  { id: 'screen', path: 'screen', title: '投影畫面', audience: 'public', feature: 'council', chrome: 'bare' },
 ];
 
 /** 主選單的預設（使用者沒自訂時）：首頁、公告、陳情、法規查詢；還沒搬過來的系統會自動略過 */

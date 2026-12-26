@@ -29,7 +29,12 @@ export interface CouncilDeps {
   organs(): Promise<Array<{ id: string; name: string }>>;
   now(): number;
   newId(): string;
+  /** 通知正在看這個機關的畫面（開會、手機投票、投影）重新讀取；只送 id 與版本，不送內容 */
+  notify?(organ: string, msg: LiveMessage): void;
 }
+
+/** 即時通知：收到後各自帶自己的登入憑證重新讀取，所以通知本身不需要登入、也不含內容 */
+export type LiveMessage = { kind: 'sitting'; id: string; version: number } | { kind: 'settings'; version: number };
 
 /** 列表用的摘要 */
 export interface SittingSummary {
@@ -141,7 +146,14 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
   const index = (await store.get<string[]>(K.index(organ))) ?? [];
   const loadSitting = async (id: string) => (ID.test(id) ? store.get<Sitting>(K.sitting(id)) : undefined);
   /** 草稿只給能管理的人看；議事人員看完整版，其他人看公開版 */
-  const view = (s: Sitting) => (me && canOperate({ actor, settings, canConvene }, s) ? s : publicSitting(s));
+  const view = (s: Sitting) => {
+    if (me && canOperate({ actor, settings, canConvene }, s)) return s;
+    // 無記名投票「誰投過」不公開，但本人（和受託人）要知道自己投過了
+    const pub = publicSitting(s);
+    if (!me) return pub;
+    const votes = new Map(s.items.flatMap((i) => i.votes).map((v) => [v.id, v]));
+    return { ...pub, items: pub.items.map((i) => ({ ...i, votes: i.votes.map((v) => ({ ...v, voted: (votes.get(v.id)?.voted ?? []).filter((p) => p === actor || v.proxies[p] === actor) })) })) };
+  };
   const visible = (s: Sitting) => s.status !== 'draft' || (!!me && canManage({ actor, settings, canConvene }, s.kind, s.committee));
 
   // GET /api/council/<organ>：設定與會議列表
@@ -173,6 +185,7 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
     if (!r.ok) return json({ error: r.problem }, 400);
     const next: CouncilSettings = { ...r.settings, organ, version: settings.version + 1, updatedAt: now };
     await store.put(K.settings(organ), next);
+    deps.notify?.(organ, { kind: 'settings', version: next.version });
     await appendLog(store, `settings:${organ}`, { type: a.action.type, actor: me!.account.actor, name: me!.account.name, deviceLabel: me!.device.label, at: now, entry: logEntry(me!, a.action, nowMs) });
     return json({ settings: next });
   }
@@ -226,6 +239,7 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
       await store.put(K.index(organ), index.filter((id) => id !== sitting.id));
     } else await store.put(K.sitting(sitting.id), r.sitting);
     await logSittingOp(store, me!, a.action, nowMs, sitting.id, secretCast);
+    if (!r.deleted && r.sitting.status !== 'draft') deps.notify?.(organ, { kind: 'sitting', id: r.sitting.id, version: r.sitting.version });
     return json(r.deleted ? { deleted: true } : { sitting: view(r.sitting) });
   }
 
