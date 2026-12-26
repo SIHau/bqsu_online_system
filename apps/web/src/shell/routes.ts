@@ -15,7 +15,8 @@ export interface RouteDef {
   path: string;
   title: string;
   /** 放進選單的頁面；不放選單的（例：我的帳號從頭像進入）留空 */
-  nav?: { label: string; icon: string };
+  /** short：手機下方選單用的短名稱；hint：「更多」面板裡的說明 */
+  nav?: { label: string; icon: string; short?: string; hint?: string };
   /** public：不用登入；member：要登入；staff：幹部、測試人員、管理員 */
   audience: Audience;
   /** 要等「開放功能」打開的系統，填功能代號；沒打開前只有測試人員、管理員看得到 */
@@ -25,8 +26,8 @@ export interface RouteDef {
 }
 
 export const ROUTES: RouteDef[] = [
-  { id: 'home', path: '', title: '首頁', nav: { label: '首頁', icon: 'home' }, audience: 'public' },
-  { id: 'council', path: 'council', title: '議事', nav: { label: '議事', icon: 'gavel' }, audience: 'public', feature: 'council' },
+  { id: 'home', path: '', title: '首頁', nav: { label: '首頁', icon: 'home', hint: '待辦與各系統現況' }, audience: 'public' },
+  { id: 'council', path: 'council', title: '議事', nav: { label: '議事', icon: 'council', hint: '議員名單、會議與表決' }, audience: 'public', feature: 'council' },
   { id: 'account', path: 'account', title: '我的帳號', audience: 'member' },
   { id: 'vote', path: 'vote', title: '手機投票', audience: 'public', feature: 'council', chrome: 'bare' },
   { id: 'screen', path: 'screen', title: '投影畫面', audience: 'public', feature: 'council', chrome: 'bare' },
@@ -74,6 +75,8 @@ export function gateOf(route: RouteDef, access: Access, open: readonly string[])
 export interface NavItem {
   id: string;
   label: string;
+  short: string;
+  hint?: string;
   icon: string;
   href: string;
   place: 'main' | 'more';
@@ -99,6 +102,8 @@ export function navItems(
   return ordered.map((r) => ({
     id: r.id,
     label: r.nav!.label,
+    short: r.nav!.short ?? r.nav!.label,
+    hint: r.nav!.hint,
     icon: r.nav!.icon,
     href: hrefOf(r),
     place: mainIds.includes(r.id) ? 'main' : 'more',
