@@ -40,7 +40,7 @@ export function ScreenPage({ organ }: { organ: string }) {
         </p>
       </header>
       <main>
-        <Hemicycle seats={seatsOf(settings, sitting, roll, showSeats)} settings={settings} />
+        <Hemicycle seats={seatsOf(settings, sitting, roll, showSeats)} settings={settings} big />
         <aside>
           {item ? (
             <>

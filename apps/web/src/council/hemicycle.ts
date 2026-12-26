@@ -12,55 +12,33 @@ export interface SeatPos {
 }
 
 /**
- * 座位位置：圓心 (0,0)，半徑 0.35～1，y 向上為正；從左（角度 π）排到右（角度 0）。
- * 排數依座位數決定，讓排與排、座位與座位的間距差不多，座位排得密。
+ * 座位位置：圓心 (0,0)，半徑 0.4～1，y 向上為正；從左（角度 π）排到右（角度 0）。
+ * 和舊系統的席次圖同一個排法：排數約為 √(席數/3)，每排席數依半徑比例（最大餘數法），
+ * 座位大小取同排間距與排距的較小值。
  */
 export function seatLayout(total: number): { seats: SeatPos[]; r: number } {
-  if (total <= 0) return { seats: [], r: 0.1 };
-  // 排與排的間距和同一排座位的間距一樣：從一排開始加，直到坐得下
-  const INNER = 0.35;
-  let rows = 1;
-  let radii = [0.7];
-  let gap = total > 1 ? (Math.PI * 0.7) / (total - 1) : 0.3;
-  let capacity = radii.map(() => total);
-  if (total > 12) {
-    for (rows = 2; rows <= 12; rows++) {
-      gap = (1 - INNER) / (rows - 1);
-      radii = Array.from({ length: rows }, (_, i) => INNER + gap * i);
-      capacity = radii.map((r) => Math.floor((Math.PI * r) / gap) + 1);
-      if (capacity.reduce((a, n) => a + n, 0) >= total) break;
-    }
-  }
-  // 同一排座位的間距：在排距以內找最大、又坐得下的間距，各排就是平均排滿
-  let seatGap = gap;
-  if (rows > 1) {
-    const fits = (g: number) => radii.reduce((a, r) => a + Math.floor((Math.PI * r) / g) + 1, 0) >= total;
-    let lo = gap / 4;
-    let hi = gap;
-    for (let k = 0; k < 40; k++) {
-      const mid = (lo + hi) / 2;
-      if (fits(mid)) lo = mid;
-      else hi = mid;
-    }
-    seatGap = lo;
-    capacity = radii.map((r) => Math.floor((Math.PI * r) / seatGap) + 1);
-  }
-  // 多出來的座位從內排拿掉
-  const counts = [...capacity];
-  let extra = counts.reduce((a, n) => a + n, 0) - total;
-  for (let i = 0; extra > 0; i = (i + 1) % rows) if (counts[i] > 1) (counts[i]--, extra--);
-  const seats: Array<SeatPos & { angle: number }> = [];
-  radii.forEach((r, i) => {
-    const n = counts[i];
+  if (total <= 0) return { seats: [], r: 0 };
+  const rows = Math.max(1, Math.min(8, Math.round(Math.sqrt(total / 3))));
+  const inner = rows === 1 ? 0.75 : 0.4;
+  const radii = Array.from({ length: rows }, (_, i) => (rows === 1 ? inner : inner + ((1 - inner) * i) / (rows - 1)));
+  const sum = radii.reduce((a, r) => a + r, 0);
+  const exact = radii.map((r) => (total * r) / sum);
+  const counts = exact.map(Math.floor);
+  const order = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; counts.reduce((a, n) => a + n, 0) < total; k++) counts[order[k % rows][1]] += 1;
+  const seats: Array<SeatPos & { angle: number; ring: number }> = [];
+  radii.forEach((r, ring) => {
+    const n = counts[ring];
     for (let k = 0; k < n; k++) {
       const angle = n === 1 ? Math.PI / 2 : Math.PI - (Math.PI * k) / (n - 1);
-      seats.push({ x: r * Math.cos(angle), y: r * Math.sin(angle), angle });
+      seats.push({ x: r * Math.cos(angle), y: r * Math.sin(angle), angle, ring });
     }
   });
-  // 座位大小：相鄰座位之間只留一點縫
-  const r = Math.min(0.13, 0.46 * Math.min(gap, seatGap));
   // 全部依角度由左到右排，同角度內圈在前：同一黨團才會成一個扇形
-  return { seats: seats.sort((a, b) => b.angle - a.angle || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)).map(({ x, y }) => ({ x, y })), r };
+  seats.sort((a, b) => b.angle - a.angle || a.ring - b.ring);
+  const rowGap = rows === 1 ? 0.5 : (1 - inner) / (rows - 1);
+  const arcGap = Math.min(...radii.map((r, i) => (counts[i] > 1 ? (Math.PI * r) / (counts[i] - 1) : 1)));
+  return { seats: seats.map(({ x, y }) => ({ x, y })), r: Math.min(0.08, 0.42 * Math.min(rowGap, arcGap)) };
 }
 
 export const seatPositions = (total: number) => seatLayout(total).seats;
@@ -79,7 +57,7 @@ export interface Seat extends SeatPos {
   choice?: Choice;
 }
 
-export const CHOICE_COLORS: Record<Choice, string> = { yes: '#2b8a3e', no: '#c92a2a', abstain: '#f59f00' };
+export const CHOICE_COLORS: Record<Choice, string> = { yes: '#2b8a3e', no: '#c92a2a', abstain: '#868e96' };
 export const CHOICE_NAMES: Record<Choice, string> = { yes: '贊成', no: '反對', abstain: '棄權' };
 
 /** 大會用法定席次（不足時用名單人數），委員會用名單人數 */

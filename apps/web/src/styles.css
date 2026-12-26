@@ -520,13 +520,60 @@ button.link {
 }
 .hemicycle svg {
   width: 100%;
-  max-width: 820px;
+  max-width: 420px;
   display: block;
   margin: 0 auto;
 }
-.hemicycle figcaption {
+.hemicycle.big svg {
+  max-width: 640px;
+}
+.hc-vacant {
+  fill: transparent;
+  stroke: var(--muted);
+  stroke-width: 0.01;
+  stroke-dasharray: 0.02 0.015;
+  opacity: 0.6;
+}
+.hc-empty {
+  stroke: var(--muted);
+  stroke-width: 0.012;
+}
+.hc-total {
+  font-size: 0.13px;
+  font-weight: 700;
+  fill: var(--text);
+}
+.hemicycle.big .hc-total {
+  font-size: 0.12px;
+}
+.hc-legend {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
   justify-content: center;
-  margin-top: 0.5rem;
+  font-size: 13px;
+}
+.hemicycle.big .hc-legend {
+  font-size: 20px;
+}
+.hc-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+.hemicycle.big .hc-key,
+.hemicycle.big .dot {
+  width: 16px;
+  height: 16px;
+}
+.hc-key-vacant {
+  border: 1.5px dashed var(--muted);
+  box-sizing: border-box;
 }
 
 /* 手機投票 */
