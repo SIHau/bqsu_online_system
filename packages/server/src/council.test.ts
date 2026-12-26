@@ -162,4 +162,33 @@ describe('/api/council', () => {
     expect((await op(secretary, 'council.sitting.cancel')).body).toEqual({ deleted: true });
     expect((await call(d, `/api/council/council/sittings/${id}`, { as: secretary })).status).toBe(404);
   });
+
+  it('用學校帳號加入名冊：本人登入後補上姓名、可以簽到；公開名冊看不到帳號', async () => {
+    const d = deps();
+    const newbie = user(7);
+    newbie.me.account.email = '510123@school.edu.tw';
+    everyone.push(newbie);
+    try {
+      const g = await call(d, '/api/council/council', { as: secretary });
+      const settings = { ...g.body.settings, members: [{ person: 'person:roster:abc123', name: '', email: '510123@School.edu.tw', committees: [], convenes: [], roles: [], order: 1 }] };
+      expect((await call(d, '/api/council/council/settings', { as: secretary, type: 'council.settings.update', body: { baseVersion: 0, settings } })).status).toBe(200);
+      const bad = { ...settings, version: 1, members: [{ ...settings.members[0], email: '' }] };
+      expect((await call(d, '/api/council/council/settings', { as: secretary, type: 'council.settings.update', body: { baseVersion: 1, settings: bad } })).status).toBe(400);
+      const pub = await call(d, '/api/council/council');
+      expect(JSON.stringify(pub.body)).not.toContain('510123');
+      const mine = await call(d, '/api/council/council', { as: newbie });
+      expect(mine.body.me).toBe('person:roster:abc123');
+      expect(mine.body.settings.members[0].name).toBe('議員7');
+      expect(mine.body.settings.version).toBe(2);
+      const c = await call(d, '/api/council/council/sittings', { as: secretary, type: 'council.sitting.create', body: { kind: 'regular', date: '2026-12-26' } });
+      const id = c.body.sitting.id as string;
+      const op = (as: User, type: string, body: Record<string, unknown> = {}) => call(d, `/api/council/council/sittings/${id}`, { as, type, body: { sittingId: id, ...body } });
+      expect((await op(secretary, 'council.sitting.open')).status).toBe(200);
+      const r = await op(newbie, 'council.attend.signin');
+      expect(r.status).toBe(200);
+      expect(r.body.sitting.attendance['person:roster:abc123'].status).toBe('present');
+    } finally {
+      everyone.pop();
+    }
+  });
 });

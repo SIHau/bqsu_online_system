@@ -6,6 +6,8 @@ import {
   createSitting,
   declaredItems,
   evaluateVote,
+  freezeRoll,
+  memberFor,
   partyColor,
   presentList,
   publicSitting,
@@ -252,6 +254,22 @@ describe('表決', () => {
     expect(s.items[0].votes).toEqual([]);
   });
 });
+
+describe('用學校帳號加入名冊', () => {
+  it('要有 email、帳號不能重複；登入的帳號用 email 對上；沒有姓名時顯示帳號', () => {
+    const base = banqiaoCouncil(NOW);
+    const m = (email: string, id = 'x1') => ({ person: `person:roster:${id}`, name: '', email, committees: [], convenes: [], roles: [], order: 1 });
+    expect(cleanSettings({ ...base, members: [m('')] }, base).ok).toBe(false);
+    expect(cleanSettings({ ...base, members: [m('a@school.edu.tw'), m('A@school.edu.tw', 'x2')] }, base).ok).toBe(false);
+    const r = cleanSettings({ ...base, members: [m('A@school.edu.tw')] }, base);
+    if (!r.ok) throw new Error(r.problem);
+    expect(r.settings.members[0]).toMatchObject({ name: '', email: 'a@school.edu.tw' });
+    expect(memberFor(r.settings, { actor: P(9), email: 'a@School.edu.tw' })?.person).toBe('person:roster:x1');
+    expect(memberFor(r.settings, { actor: P(9), email: 'b@school.edu.tw' })).toBeUndefined();
+    expect(freezeRoll(r.settings, 'regular')[0].name).toBe('（等本人登入後補上姓名）');
+  });
+});
+
 
 function base(): Vote {
   return { id: 'v', question: '', method: 'hands', phone: false, openedAt: NOW, openedBy: P(99), eligible: [], proxies: {}, status: 'open', ballots: {}, secretCounts: { yes: 0, no: 0, abstain: 0 }, voted: [], manual: { yes: 0, no: 0, abstain: 0 }, objection: false, chairCast: '', corrections: [] };

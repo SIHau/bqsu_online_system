@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { CouncilRoute } from './council/CouncilRoute';
 import { Account } from './pages/Account';
 import { Home } from './pages/Home';
 import { ForbiddenCard, LoginCard, NotFoundCard } from './shell/Cards';
@@ -13,6 +14,7 @@ import { SITE_TITLE } from './site';
 const PAGES: Record<string, (rest: string[]) => ReactNode> = {
   home: () => <Home />,
   account: () => <Account />,
+  council: (rest) => <CouncilRoute rest={rest} />,
 };
 
 function Router() {

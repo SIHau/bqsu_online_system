@@ -330,6 +330,150 @@ details.card[open] summary {
 }
 
 /* 手機：下方選單 */
+/* 議事 */
+label.chip,
+li.chip,
+span.chip {
+  border: 1px solid var(--line);
+  padding: 0.15rem 0.7rem;
+  font-size: 0.9rem;
+  background: #fff;
+}
+ul.chips {
+  list-style: none;
+  padding: 0;
+}
+label.chip input,
+span.chip input {
+  margin: 0;
+}
+select,
+textarea {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem 0.6rem;
+  background: #fff;
+  min-width: 0;
+}
+textarea {
+  resize: vertical;
+}
+.full {
+  width: 100%;
+  margin-top: 0.4rem;
+}
+.row.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.row.inline input {
+  width: 4rem;
+}
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+.form label:not(.check) {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.form label:not(.check) > * {
+  color: var(--text);
+}
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  padding: 0.4rem 0.9rem;
+  text-decoration: none;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.tab.current {
+  color: var(--brand);
+  border-bottom-color: var(--brand);
+  font-weight: 600;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: 0.45rem 0.4rem;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+.table th {
+  border-top: 0;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.85rem;
+}
+.stack {
+  display: grid;
+  gap: 0.75rem;
+}
+.editor {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.editor .row {
+  align-items: center;
+}
+.dot {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  vertical-align: middle;
+  flex: none;
+}
+input[type='color'] {
+  width: 2.4rem;
+  height: 2rem;
+  padding: 0.1rem;
+}
+.savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--card);
+  border: 1px solid var(--brand);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 -4px 12px #0001;
+}
+.savebar .row {
+  align-items: center;
+}
+.agenda-section h3 {
+  font-size: 1rem;
+  margin: 1rem 0 0.5rem;
+  color: var(--brand);
+}
+.agenda-item {
+  border-top: 1px solid var(--line);
+  padding: 0.5rem 0;
+}
+.agenda-item p {
+  margin: 0.2rem 0;
+}
+
 @media (max-width: 720px) {
   .top {
     height: 48px;
@@ -354,6 +498,13 @@ details.card[open] summary {
   }
   .list li {
     flex-wrap: wrap;
+  }
+  .savebar {
+    bottom: calc(var(--bottom-h) + env(safe-area-inset-bottom));
+  }
+  .table {
+    display: block;
+    overflow-x: auto;
   }
   .sheet {
     position: fixed;

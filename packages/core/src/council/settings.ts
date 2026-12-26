@@ -189,6 +189,18 @@ const ratio = (v: unknown): Ratio | null => {
 };
 const ids = (v: unknown, allowed: string[]) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && allowed.includes(x)))] : []);
 const PERSON = /^person:[a-z]+:[A-Za-z0-9_.@-]{1,120}$/;
+const EMAIL = /^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+/** 用學校帳號手動加入名冊、本人還沒登入過的議員，身分碼的開頭（後面接亂數，不放帳號，公開名冊才不會露出 email） */
+export const ROSTER_PERSON = 'person:roster:';
+
+/** 名冊上的這個人：身分碼相同，或用學校帳號加入、帳號相同 */
+export function memberFor(s: Pick<CouncilSettings, 'members'>, account: { actor: string; email?: string }): CouncilMember | undefined {
+  const email = account.email?.toLowerCase();
+  return s.members.find((m) => m.person === account.actor) ?? (email ? s.members.find((m) => m.person.startsWith(ROSTER_PERSON) && m.email === email) : undefined);
+}
+
+/** 顯示用的姓名：還沒有姓名時不顯示帳號（開會名單與公開名冊不能露出 email） */
+export const memberName = (m: Pick<CouncilMember, 'name'>) => m.name || '（等本人登入後補上姓名）';
 
 /**
  * 檢查並整理送來的設定（伺服器與網頁共用）。名冊不檢查席次、委員會人數等法規條件（使用者決定只記錄不提醒），
@@ -247,10 +259,15 @@ export function cleanSettings(input: unknown, base: CouncilSettings): { ok: true
     if (!PERSON.test(person)) return { ok: false, problem: `${mname || '議員'}的身分碼格式不正確` };
     if (members.some((y) => y.person === person)) return { ok: false, problem: `${mname || person}重複出現在名冊` };
     const committeesOf = ids(m.committees, committeeIds);
+    // 還沒登入過的人用學校帳號加入名冊：身分碼是 person:roster:<亂數>，用 email 對上登入的帳號
+    const placeholder = person.startsWith(ROSTER_PERSON);
     const email = str(m.email, 120).toLowerCase();
+    if (placeholder && !EMAIL.test(email)) return { ok: false, problem: `${mname || '議員'}要填學校帳號（email）` };
+    if (placeholder && members.some((y) => y.email === email)) return { ok: false, problem: `${email} 重複出現在名冊` };
     members.push({
       person,
-      name: mname || person.replace(/^person:[a-z]+:/, '').slice(0, 8),
+      // 沒填姓名：用帳號登入時的 Google 名稱（本人第一次打開議事時由伺服器補上）
+      name: mname || (placeholder ? '' : person.replace(/^person:[a-z]+:/, '').slice(0, 8)),
       ...(email ? { email } : {}),
       ...(str(m.grade, 20) ? { grade: str(m.grade, 20) } : {}),
       ...(typeof m.party === 'string' && parties.some((p) => p.id === m.party) ? { party: m.party } : {}),

@@ -1,4 +1,4 @@
-import { applySittingOp, banqiaoCouncil, canManage, canOperate, cleanSettings, createSitting, defaultCouncil, PUBLIC_OPS, publicSettings, publicSitting, SITTING_OPS } from '@bqsu/core';
+import { applySittingOp, banqiaoCouncil, memberFor, canManage, canOperate, cleanSettings, createSitting, defaultCouncil, PUBLIC_OPS, publicSettings, publicSitting, SITTING_OPS } from '@bqsu/core';
 import type { CouncilSettings, OpContext, Power, SignedAction, Sitting, SittingOpType } from '@bqsu/core';
 import type { Account, Device, Store } from './auth';
 import { json } from './http';
@@ -124,15 +124,25 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
 
   // 先確認是誰，之後只碰本機儲存，同一個機關的修改不會交錯
   const me = await deps.whoami(req);
-  const settings = (await store.get<CouncilSettings>(K.settings(organ))) ?? (organ === 'council' ? banqiaoCouncil(now) : defaultCouncil(organ, organInfo.name, now));
+  let settings = (await store.get<CouncilSettings>(K.settings(organ))) ?? (organ === 'council' ? banqiaoCouncil(now) : defaultCouncil(organ, organInfo.name, now));
+  // 名冊上的這個人：用學校帳號手動加入的議員，用登入的帳號對上
+  const mine = me ? memberFor(settings, me.account) : undefined;
+  if (me && mine && !mine.name && me.account.name) {
+    // 手動加入時沒填姓名：本人第一次打開議事時補上 Google 帳號的名稱
+    settings = { ...settings, members: settings.members.map((m) => (m.person === mine.person ? { ...m, name: me.account.name! } : m)), version: settings.version + 1, updatedAt: now };
+    await store.put(K.settings(organ), settings);
+    await appendLog(store, `settings:${organ}`, { type: 'council.member.name', actor: me.account.actor, name: me.account.name, deviceLabel: me.device.label, at: now });
+  }
+  /** 議事裡用的身分碼：名冊上用學校帳號加入的人，用名冊上的身分碼 */
+  const actor = mine?.person ?? me?.account.actor ?? '';
   const canConvene = !!me && (await deps.can(me.account, 'meeting.convene', organ));
   const canAttend = !!me && (await deps.can(me.account, 'meeting.attend', organ));
-  const ctx = (): OpContext => ({ actor: me!.account.actor, actorName: me!.account.name, device: me!.device.id, now, settings, canConvene, canAttend, newId: deps.newId });
+  const ctx = (): OpContext => ({ actor, actorName: me!.account.name, device: me!.device.id, now, settings, canConvene, canAttend, newId: deps.newId });
   const index = (await store.get<string[]>(K.index(organ))) ?? [];
   const loadSitting = async (id: string) => (ID.test(id) ? store.get<Sitting>(K.sitting(id)) : undefined);
   /** 草稿只給能管理的人看；議事人員看完整版，其他人看公開版 */
-  const view = (s: Sitting) => (me && canOperate({ actor: me.account.actor, settings, canConvene }, s) ? s : publicSitting(s));
-  const visible = (s: Sitting) => s.status !== 'draft' || (!!me && canManage({ actor: me.account.actor, settings, canConvene }, s.kind, s.committee));
+  const view = (s: Sitting) => (me && canOperate({ actor, settings, canConvene }, s) ? s : publicSitting(s));
+  const visible = (s: Sitting) => s.status !== 'draft' || (!!me && canManage({ actor, settings, canConvene }, s.kind, s.committee));
 
   // GET /api/council/<organ>：設定與會議列表
   if (parts.length === 1 && req.method === 'GET') {
@@ -142,7 +152,7 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
       if (s && visible(s)) sittings.push(summary(s));
     }
     sittings.sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
-    return json({ settings: canConvene ? settings : publicSettings(settings), sittings, canConvene });
+    return json({ settings: canConvene ? settings : publicSettings(settings), sittings, canConvene, ...(actor ? { me: actor } : {}) });
   }
 
   if (!me && req.method !== 'GET') return json({ error: '尚未登入' }, 401);
@@ -195,7 +205,7 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
   // GET /api/council/<organ>/sittings/<id>/log：公開的只有表決與會議進度；議事人員看全部
   if (parts.length === 4 && parts[3] === 'log' && req.method === 'GET') {
     const all = await readLog(store, sitting.id);
-    const full = !!me && canOperate({ actor: me.account.actor, settings, canConvene }, sitting);
+    const full = !!me && canOperate({ actor, settings, canConvene }, sitting);
     return json({ log: full ? all : all.filter((e) => PUBLIC_OPS.includes(e.type)).map(({ entry: _e, deviceLabel: _d, ...e }) => e) });
   }
 
