@@ -16,3 +16,4 @@ export * from './login';
 export * from './action';
 export * from './student';
 export * from './council';
+export * from './setup';

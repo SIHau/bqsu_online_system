@@ -5,6 +5,7 @@
 #   Variables：GOOGLE_CLIENT_ID（Google Cloud「網頁應用程式」OAuth 用戶端 ID）
 #              GOOGLE_HOSTED_DOMAIN（學校 Google Workspace 網域，多個以逗號分隔）
 #              SITE_TITLE（選填，網站標題）
+#              SETUP_ADMINS（可以發起啟用的學校帳號 email，多個以逗號分隔；沒設定時沒有人能發起啟用）
 # 還沒設定 Cloudflare 時只跑測試、略過部署，不會失敗。
 name: deploy
 on:
@@ -35,6 +36,7 @@ jobs:
       VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}
       VITE_GOOGLE_HOSTED_DOMAIN: ${{ vars.GOOGLE_HOSTED_DOMAIN || secrets.GOOGLE_HOSTED_DOMAIN }}
       VITE_SITE_TITLE: ${{ vars.SITE_TITLE }}
+      SETUP_ADMINS: ${{ vars.SETUP_ADMINS }}
     steps:
       - name: 檢查 Cloudflare 設定
         id: check
@@ -74,4 +76,6 @@ jobs:
           VARS=()
           if [ -n "$VITE_GOOGLE_CLIENT_ID" ]; then VARS+=(--var "GOOGLE_CLIENT_ID:$(printf '%s' "$VITE_GOOGLE_CLIENT_ID" | tr -d '[:space:]')"); fi
           if [ -n "$VITE_GOOGLE_HOSTED_DOMAIN" ]; then VARS+=(--var "GOOGLE_HOSTED_DOMAIN:$(printf '%s' "$VITE_GOOGLE_HOSTED_DOMAIN" | tr -d '[:space:]')"); fi
+          # 可以發起啟用的帳號（系統設計者建置時設定）
+          if [ -n "$SETUP_ADMINS" ]; then VARS+=(--var "SETUP_ADMINS:$(printf '%s' "$SETUP_ADMINS" | tr -d '[:space:]')"); else echo "::warning::沒有設定 SETUP_ADMINS，沒有人能發起啟用。"; fi
           npx wrangler deploy --config packages/server/wrangler.jsonc "${VARS[@]}"

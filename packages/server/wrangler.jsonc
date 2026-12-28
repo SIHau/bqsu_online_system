@@ -16,11 +16,16 @@
   "durable_objects": {
     "bindings": [
       { "name": "AUTH", "class_name": "AuthStore" },
+      { "name": "GOV", "class_name": "GovStore" },
       { "name": "COUNCIL", "class_name": "CouncilStore" }
     ]
   },
   // Durable Object 的資料跟著 Worker 名稱與類別名稱走：改名或刪類別會清掉資料，不要隨便改
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AuthStore", "CouncilStore"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AuthStore", "CouncilStore"] },
+    // 治理紀錄（啟用、任免）：新站從空白開始，不搬 studentgov 的舊帳本（使用者 2026-12-28）
+    { "tag": "v2", "new_sqlite_classes": ["GovStore"] }
+  ],
   // 自訂網域（banqiaosu.org 要在同一個 Cloudflare 帳號裡）；workers.dev 網址照樣保留
   "routes": [{ "pattern": "banqiaosu.org", "custom_domain": true }],
   "observability": { "enabled": true }

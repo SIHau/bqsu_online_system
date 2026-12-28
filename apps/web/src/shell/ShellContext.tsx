@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { browserEnv, deploymentGoogleConfig, indexedDbStore, initAuth, sessionTabStore, signOut, startLogin } from '../auth';
 import type { AuthEnv, AuthState, StartOptions } from '../auth';
 import { accessOf } from '../access/access';
+import { fetchRoles } from '../access/gov';
 import type { Access, RolesSummary } from '../access/access';
 import type { GoogleConfig } from '@bqsu/core';
 import { OPEN_FEATURES } from '../site';
@@ -38,14 +39,19 @@ export function useShell(): Shell {
 
 export const useAccess = () => useShell().access;
 
-export function ShellProvider({ children, env: given, roles }: { children: ReactNode; env?: AuthEnv; roles?: RolesSummary }) {
+export function ShellProvider({ children, env: given, roles: givenRoles }: { children: ReactNode; env?: AuthEnv; roles?: RolesSummary }) {
   const env = useMemo(() => given ?? browserEnv(indexedDbStore(), sessionTabStore()), [given]);
   const google = useMemo(() => deploymentGoogleConfig(), []);
   const [auth, setAuth] = useState<AuthState>();
+  const [serverRoles, setServerRoles] = useState<RolesSummary>();
+  const roles = givenRoles ?? serverRoles;
 
   const refresh = useCallback(async () => {
-    setAuth(await initAuth(env));
-  }, [env]);
+    const next = await initAuth(env);
+    setAuth(next);
+    // 職位由伺服器依治理紀錄算好（測試時由 roles 直接給）
+    setServerRoles(!givenRoles && next.token && !next.offline ? await fetchRoles(next.token) : undefined);
+  }, [env, givenRoles]);
 
   useEffect(() => {
     void refresh();
@@ -55,7 +61,7 @@ export function ShellProvider({ children, env: given, roles }: { children: React
     () => ({
       ready: !!auth,
       auth,
-      // 職位由伺服器依帳本算好；治理帳本那一輪接上之前一律當作還沒啟用
+      // 職位由伺服器依治理紀錄算好；問不到時當作還沒啟用
       access: accessOf(auth?.account, roles),
       open: OPEN_FEATURES,
       mainNav: auth?.account?.prefs?.nav?.length ? auth.account.prefs.nav : DEFAULT_MAIN_NAV,
