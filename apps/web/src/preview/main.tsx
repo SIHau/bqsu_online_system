@@ -9,6 +9,7 @@ import { accountsCsv, listAccounts } from '@bqsu/server/src/auth';
 import type { Account } from '@bqsu/server/src/auth';
 import { accountAccessOf, handleGov, rolesFor } from '@bqsu/server/src/gov';
 import { handleSite } from '@bqsu/server/src/site';
+import { dumpStore, handleBackup, replaceStore } from '@bqsu/server/src/backup';
 import { App } from '../App';
 import { browserEnv, memoryStore } from '../auth';
 import type { AuthApi, TabStore } from '../auth';
@@ -81,6 +82,17 @@ async function server(req: Request, path: string): Promise<Response> {
     const r = await handleSite(req, path, { store: govStore, whoami, roles: (email) => rolesFor(govStore, email, now), initiators: INITIATORS, now: () => now });
     if (r) return r;
   }
+  if (path.startsWith('/api/backup/')) {
+    const r = await handleBackup(req, path, {
+      store: govStore,
+      council: { dump: () => dumpStore(deps.store, 'council'), replace: (d) => replaceStore(deps.store, 'council', d) },
+      whoami,
+      roles: (email) => rolesFor(govStore, email, now),
+      initiators: INITIATORS,
+      now: () => now,
+    });
+    if (r) return r;
+  }
   if (path === '/api/auth/accounts' || path === '/api/auth/accounts.csv') {
     const access = accountAccessOf(await rolesFor(govStore, account.email, now), account.email, INITIATORS);
     const csv = path.endsWith('.csv');
@@ -97,7 +109,7 @@ window.fetch = async (input, init) => {
   const req = new Request(input instanceof Request ? input : new URL(String(input), location.href), init);
   const path = new URL(req.url).pathname;
   if (path.startsWith('/api/council')) return council(req);
-  if (path.startsWith('/api/gov') || path.startsWith('/api/site') || path.startsWith('/api/auth/accounts')) return server(req, path);
+  if (['/api/gov', '/api/site', '/api/backup/', '/api/auth/accounts'].some((p) => path.startsWith(p))) return server(req, path);
   return realFetch(input, init);
 };
 

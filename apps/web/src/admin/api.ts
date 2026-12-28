@@ -73,6 +73,36 @@ export interface SiteChange {
   body: Record<string, unknown>;
 }
 
+export interface BackupFile {
+  format: 'bqsu.backup';
+  v: number;
+  at: string;
+  digest: string;
+  [k: string]: unknown;
+}
+
+export interface BackupSummary {
+  at: string;
+  by: { name?: string; email?: string };
+  version?: { sha?: string };
+  govStatus: 'none' | 'pending' | 'active';
+  govRecords: number;
+  siteChanges: number;
+  sittings: number;
+  signatures: number;
+}
+
+export interface BackupLogItem {
+  n: number;
+  type: 'backup.export' | 'backup.restore';
+  name?: string;
+  email?: string;
+  deviceLabel: string;
+  at: string;
+  backupAt?: string;
+  digest?: string;
+}
+
 export class AdminError extends Error {
   constructor(
     message: string,
@@ -102,6 +132,23 @@ export function adminApi(auth: AuthState | undefined, f: typeof fetch = (...a) =
     if (!res.ok) throw new AdminError(body.error ?? `伺服器回應 ${res.status}`, res.status);
     return body;
   }
+  const signed = (type: string, body: unknown) => {
+    if (!auth?.token) throw new AdminError('請先登入', 401);
+    if (auth.offline) throw new AdminError('目前連不上伺服器，不能修改', 0);
+    return signChange(auth, type, body, Date.now());
+  };
+  /** 送出自己組的內容（備份檔放在簽章外面，簽章只簽雜湊） */
+  async function post<T>(path: string, payload: unknown): Promise<T> {
+    let res: Response;
+    try {
+      res = await f(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(auth?.token ? { authorization: `Bearer ${auth.token}` } : {}) }, body: JSON.stringify(payload) });
+    } catch {
+      throw new AdminError('連不上伺服器，請稍後再試', 0);
+    }
+    const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+    if (!res.ok) throw new AdminError(body.error ?? `伺服器回應 ${res.status}`, res.status);
+    return body;
+  }
   return {
     gov: async () => (await call<{ gov: GovView }>('/api/gov')).gov,
     me: () => call<GovMe>('/api/gov/me'),
@@ -112,6 +159,11 @@ export function adminApi(auth: AuthState | undefined, f: typeof fetch = (...a) =
     siteMe: async () => (await call<{ canManage: boolean }>('/api/site/me')).canManage,
     siteAct: async (type: SiteRecordType, body: Record<string, unknown>) => (await call<{ settings: SiteSettings }>('/api/site/act', { type, body })).settings,
     siteLog: async () => (await call<{ log: SiteChange[] }>('/api/site/log')).log,
+    backupExport: async () => (await call<{ backup: BackupFile }>('/api/backup/export', { type: 'backup.export', body: {} })).backup,
+    backupCheck: async (backup: unknown) => (await post<{ summary: BackupSummary }>('/api/backup/check', { backup })).summary,
+    backupRestore: async (backup: BackupFile) =>
+      (await post<{ summary: BackupSummary }>('/api/backup/restore', { action: signed('backup.restore', { digest: backup.digest, at: backup.at }), backup })).summary,
+    backupLog: async () => (await call<{ log: BackupLogItem[] }>('/api/backup/log')).log,
     accounts: (all: boolean) => call<{ accounts: AccountRow[]; hidden: number; canExport: boolean }>(`/api/auth/accounts${all ? '?all=1' : ''}`),
     /** 匯出 CSV：帶登入憑證下載，存成檔案 */
     accountsCsv: async (all: boolean): Promise<Blob> => {

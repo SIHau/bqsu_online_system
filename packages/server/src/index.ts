@@ -6,11 +6,12 @@ import { handleCouncil } from './council';
 import type { LiveMessage, Me } from './council';
 import { accountAccessOf, govState, handleGov, rolesFor } from './gov';
 import { handleSite, readSite } from './site';
+import { dumpStore, handleBackup, replaceStore } from './backup';
 import template from '../../../templates/banqiao-2026-10.json';
 import type { LoginRules } from './auth';
 
 /**
- * 平台 Worker：登入（/api/auth/*）、治理紀錄（/api/gov/*）、網站設定（/api/site/*）、議事（/api/council/*）；網頁由 assets 提供。
+ * 平台 Worker：登入（/api/auth/*）、治理紀錄（/api/gov/*）、網站設定（/api/site/*）、整站備份（/api/backup/*）、議事（/api/council/*）；網頁由 assets 提供。
  */
 export interface Env {
   AUTH: DurableObjectNamespace<AuthStore>;
@@ -59,6 +60,14 @@ async function rolesOf(env: Env, email: string | undefined): Promise<Roles> {
   return res.ok ? ((await res.json()) as Roles) : NO_ROLES;
 }
 
+/** Durable Object storage → 各模組用的 Store */
+const doStore = (storage: DurableObjectStorage) => ({
+  get: <T>(k: string) => storage.get<T>(k),
+  put: (k: string, v: unknown) => storage.put(k, v),
+  delete: (k: string) => storage.delete(k),
+  list: <T>(prefix: string) => storage.list<T>({ prefix }),
+});
+
 const gov = (env: Env) => env.GOV.get(env.GOV.idFromName('site'));
 
 /** 登入規則：學號格式來自網站設定，機關帳號來自治理紀錄裡的職位設定 */
@@ -100,8 +109,27 @@ export class AuthStore extends DurableObject<Env> {
 export class GovStore extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const storage = this.ctx.storage;
-    const store = { get: <T>(k: string) => storage.get<T>(k), put: (k: string, v: unknown) => storage.put(k, v), delete: (k: string) => storage.delete(k) };
+    const store = doStore(storage);
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/api/backup/')) {
+      const council = this.env.COUNCIL.get(this.env.COUNCIL.idFromName('site'));
+      const res = await handleBackup(req, url.pathname, {
+        store,
+        council: {
+          dump: async () => (await (await council.fetch(new Request('https://council/internal/dump'))).json()) as Record<string, unknown>,
+          replace: async (data) => {
+            const r = await council.fetch(new Request('https://council/internal/replace', { method: 'POST', body: JSON.stringify(data) }));
+            if (!r.ok) throw new Error('還原議事資料失敗');
+          },
+        },
+        whoami: (r) => whoami(this.env, r),
+        roles: (email) => rolesFor(store, email, Date.now()),
+        initiators: setupAdmins(this.env),
+        version: { sha: this.env.BUILD_SHA, at: this.env.BUILD_AT },
+        now: () => Date.now(),
+      });
+      return res ?? json({ error: '找不到' }, 404);
+    }
     if (url.pathname === '/internal/roles') return json(await rolesFor(store, url.searchParams.get('email') ?? undefined, Date.now()));
     if (url.pathname === '/internal/login-rules') {
       const s = await govState(store, Date.now());
@@ -168,7 +196,14 @@ export class CouncilStore extends DurableObject<Env> {
 
   async fetch(req: Request): Promise<Response> {
     const storage = this.ctx.storage;
-    const m = new URL(req.url).pathname.match(/^\/api\/council\/([a-z0-9-]{1,40})\/live$/);
+    // 整站備份（只有治理紀錄的實例會呼叫，公開網址到不了 /internal/）
+    const path = new URL(req.url).pathname;
+    if (path === '/internal/dump') return json(await dumpStore(doStore(storage), 'council'));
+    if (path === '/internal/replace' && req.method === 'POST') {
+      await replaceStore(doStore(storage), 'council', (await req.json()) as Record<string, unknown>);
+      return json({ ok: true });
+    }
+    const m = path.match(/^\/api\/council\/([a-z0-9-]{1,40})\/live$/);
     if (m) return this.live(req, m[1]);
     const res = await handleCouncil(req, new URL(req.url).pathname, {
       store: {
@@ -196,7 +231,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const path = new URL(req.url).pathname;
     if (path.startsWith('/api/auth/')) return env.AUTH.get(env.AUTH.idFromName('site')).fetch(req);
-    if (path === '/api/gov' || path.startsWith('/api/gov/') || path === '/api/site' || path.startsWith('/api/site/')) return gov(env).fetch(req);
+    if (path === '/api/gov' || path.startsWith('/api/gov/') || path === '/api/site' || path.startsWith('/api/site/') || path.startsWith('/api/backup/')) return gov(env).fetch(req);
     if (path === '/api/council' || path.startsWith('/api/council/')) return env.COUNCIL.get(env.COUNCIL.idFromName('site')).fetch(req);
     if (path.startsWith('/api/')) return json({ error: '找不到' }, 404);
     return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
