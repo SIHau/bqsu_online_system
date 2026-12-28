@@ -1,4 +1,4 @@
-import { GOV_RECORD_TYPES, activeOffices, amendRight, amendSignable, liveVotes, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
+import { GOV_RECORD_TYPES, activeOffices, amendRight, amendSignable, canSetName, displayName, liveVotes, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
 import type { AmendPending, GovRecord, GovRecordType, GovState, LoginConfig, Pending, Policy, Roles, SetupHolder, SignedAction, Tenure } from '@bqsu/core';
 import type { Store } from './auth';
 import type { Me } from './council';
@@ -28,6 +28,8 @@ const K = {
   count: 'gov:n',
   record: (n: number) => `gov:rec:${String(n).padStart(6, '0')}`,
   entry: (n: number) => `gov:entry:${String(n).padStart(6, '0')}`,
+  /** 公職人員登入時記下的 Google 帳號名字（email → 名字）：名冊沒有填姓名時顯示這個 */
+  googleNames: 'gov:google-names',
 };
 
 export async function readRecords(store: Store): Promise<GovRecord[]> {
@@ -55,27 +57,36 @@ async function readBody(req: Request): Promise<Record<string, unknown> | null> {
 /** 沒登入的人看不到名單上的 email */
 const holderView = (h: SetupHolder, withEmail: boolean) => ({ office: h.office, ...(h.name ? { name: h.name } : {}), ...(h.until ? { until: h.until } : {}), ...(withEmail ? { email: h.email } : {}) });
 
-const tenureView = (x: Tenure, withEmail: boolean) => {
-  const { email, ...rest } = x;
-  return withEmail ? x : rest;
+const tenureView = (x: Tenure, name: string | undefined, withEmail: boolean) => {
+  const { email, name: _n, ...rest } = x;
+  return { ...rest, ...(name ? { name } : {}), ...(withEmail ? { email } : {}) };
 };
-const pendingView = (p: Pending, withEmail: boolean) => {
-  const { email, by, ...rest } = p;
-  return { ...rest, by: { name: by.name, ...(withEmail && by.email ? { email: by.email } : {}) }, ...(withEmail ? { email } : {}) };
+const pendingView = (p: Pending, name: string | undefined, withEmail: boolean) => {
+  const { email, by, name: _n, ...rest } = p;
+  return { ...rest, ...(name ? { name } : {}), by: { name: by.name, ...(withEmail && by.email ? { email: by.email } : {}) }, ...(withEmail ? { email } : {}) };
 };
 
 const who = (p: { name?: string; email?: string }, withEmail: boolean) => ({ name: p.name, ...(withEmail && p.email ? { email: p.email } : {}) });
 const amendView = (p: AmendPending, withEmail: boolean) => ({ ...p, by: who(p.by, withEmail), signed: p.signed.map((x) => ({ ...x, by: who(x.by, withEmail) })) });
 
-export function publicGov(s: GovState, withEmail: boolean, nowMs: number) {
+/**
+ * 公開的治理狀態。沒登入（withEmail = false）時只看得到設定成「名冊公開」的職位的現任者，
+ * 看不到 email、等待中的任免與職務更動（使用者 2026-12-28）。google 是公職人員登入時記下的 Google 名字。
+ */
+export function publicGov(s: GovState, withEmail: boolean, nowMs: number, google: Record<string, string> = {}) {
+  const visible = (office: string) => withEmail || !!(s.policy && officeOf(s.policy, office)?.public);
+  const nameOf = (x: { email: string; name?: string }) => displayName(s.personnel, x, google);
   return {
     status: s.status,
     epoch: s.epoch,
     ...(s.policy ? { policy: s.policy } : {}),
-    holders: s.holders.map((h) => holderView(h, withEmail)),
-    endorsers: s.endorsers.map((h) => holderView(h, withEmail)),
-    awaiting: awaiting(s).map((h) => holderView(h, withEmail)),
-    confirmed: s.confirmed.map((c) => ({ at: c.at, ...holderView(s.endorsers.find((h) => h.email === c.email)!, withEmail) })),
+    holders: s.holders.filter((h) => visible(h.office)).map((h) => holderView(h, withEmail)),
+    endorsers: s.endorsers.filter((h) => visible(h.office)).map((h) => holderView(h, withEmail)),
+    awaiting: awaiting(s).filter((h) => visible(h.office)).map((h) => holderView(h, withEmail)),
+    confirmed: s.confirmed.flatMap((c) => {
+      const h = s.endorsers.find((x) => x.email === c.email)!;
+      return visible(h.office) ? [{ at: c.at, ...holderView(h, withEmail) }] : [];
+    }),
     ...(s.initiator ? { initiator: { name: s.initiator.name, ...(withEmail && s.initiator.email ? { email: s.initiator.email } : {}) } } : {}),
     ...(s.startedAt ? { startedAt: s.startedAt } : {}),
     ...(s.expiresAt ? { expiresAt: s.expiresAt } : {}),
@@ -85,15 +96,19 @@ export function publicGov(s: GovState, withEmail: boolean, nowMs: number) {
     history: s.history.map((h) => ({ ...h, by: h.by ? { name: h.by.name } : undefined })),
     personnel: {
       /** 現任（含看守、還沒就職的）在前，卸任的在後 */
-      tenures: s.personnel.tenures.map((x) => ({ ...tenureView(x, withEmail), current: holdsAt(x, nowMs) || Date.parse(x.from) > nowMs })),
-      pending: s.personnel.pending.map((p) => pendingView(p, withEmail)),
-      closed: s.personnel.closed.map((c) => ({ ...c, by: { name: c.by.name } })),
+      tenures: s.personnel.tenures
+        .filter((x) => withEmail || (visible(x.office) && (holdsAt(x, nowMs) || Date.parse(x.from) > nowMs)))
+        .map((x) => ({ ...tenureView(x, nameOf(x), withEmail), current: holdsAt(x, nowMs) || Date.parse(x.from) > nowMs })),
+      pending: withEmail ? s.personnel.pending.map((p) => pendingView(p, nameOf(p), withEmail)) : [],
+      closed: withEmail ? s.personnel.closed.map((c) => ({ ...c, by: { name: c.by.name } })) : [],
     },
-    amend: {
-      pending: s.amend.pending && amendView(s.amend.pending, withEmail),
-      done: s.amend.done.map((d) => ({ ...d, by: who(d.by, withEmail) })),
-      closed: s.amend.closed.map((c) => ({ ...c, by: who(c.by, withEmail) })),
-    },
+    amend: withEmail
+      ? {
+          pending: s.amend.pending && amendView(s.amend.pending, withEmail),
+          done: s.amend.done.map((d) => ({ ...d, by: who(d.by, withEmail) })),
+          closed: s.amend.closed.map((c) => ({ ...c, by: who(c.by, withEmail) })),
+        }
+      : { pending: null, done: [], closed: [] },
     /** 測試階段結束後的停用：已經同意的人（7 天內） */
     resetVotes: liveVotes(s, nowMs).map((v) => ({ office: v.office, at: v.at, ...(v.name ? { name: v.name } : {}), ...(v.reason ? { reason: v.reason } : {}) })),
   };
@@ -122,6 +137,8 @@ function myPersonnel(s: GovState, roles: Roles, email: string, nowMs: number) {
     countersign: s.personnel.pending.filter((x) => x.stage === 'countersign' && canCountersign(p, roles, x.organ)).map((x) => x.n),
     withdraw: s.personnel.pending.filter((x) => x.by.email === email || !!rightFor([])).map((x) => x.n),
     resign: s.personnel.tenures.filter((x) => x.email === email && holdsAt(x, nowMs)).map((x) => x.office),
+    /** 我可以改顯示名稱的人（email） */
+    rename: [...new Set(s.personnel.tenures.map((x) => x.email))].filter((e) => canSetName(p, s.personnel, roles, email, e, nowMs)),
   };
 }
 
@@ -176,9 +193,10 @@ export async function handleGov(req: Request, path: string, deps: GovDeps): Prom
   const s = deriveGov(records, nowMs);
 
   // 公開：誰在名單上（沒登入看不到 email）、狀態、歷史
+  const google = (await store.get<Record<string, string>>(K.googleNames)) ?? {};
   if (path === '/api/gov' && req.method === 'GET') {
     const me = await deps.whoami(req);
-    return json({ gov: publicGov(s, !!me, nowMs) });
+    return json({ gov: publicGov(s, !!me, nowMs, google) });
   }
 
   // 新網站啟用用的範本：板中的機關與職位，加上中央管理的管理員
@@ -187,7 +205,13 @@ export async function handleGov(req: Request, path: string, deps: GovDeps): Prom
   const me = await deps.whoami(req);
   if (!me) return json({ error: '尚未登入' }, 401);
 
-  if (path === '/api/gov/me' && req.method === 'GET') return json(myGov(s, me, deps, nowMs));
+  if (path === '/api/gov/me' && req.method === 'GET') {
+    // 公職人員登入時記下 Google 名字，名冊沒填姓名時顯示（使用者 2026-12-28）
+    const email = normEmail(me.account.email);
+    const gname = me.account.name?.trim();
+    if (gname && s.personnel.tenures.some((x) => x.email === email) && google[email] !== gname) await store.put(K.googleNames, { ...google, [email]: gname });
+    return json(myGov(s, me, deps, nowMs));
+  }
 
   if (path === '/api/gov/log' && req.method === 'GET') {
     if (!canSeeLog(s, rolesOf(s, me.account.email, nowMs))) return json({ error: '只有管理員、測試人員或機關首長可以看完整紀錄' }, 403);
@@ -232,7 +256,7 @@ export async function handleGov(req: Request, path: string, deps: GovDeps): Prom
     await store.put(K.entry(n), logEntry(me, a.action, nowMs));
     await store.put(K.count, n);
     const next = deriveGov([...records, record], nowMs);
-    return json({ gov: publicGov(next, true, nowMs), me: myGov(next, me, deps, nowMs) });
+    return json({ gov: publicGov(next, true, nowMs, google), me: myGov(next, me, deps, nowMs) });
   }
 
   return json({ error: '找不到' }, 404);

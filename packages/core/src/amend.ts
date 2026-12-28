@@ -104,6 +104,7 @@ const FIELDS: Array<[keyof Office, string, boolean]> = [
   ['termRequired', '任期必填', false],
   ['endorse', '要首長背書', true],
   ['tags', '用途標記', true],
+  ['public', '名冊公開', false],
   ['basis', '依據', false],
 ];
 
@@ -293,6 +294,7 @@ function takeEffect(policy: Policy, personnel: PersonnelState, d: AmendDraft, at
   return {
     policy: next,
     personnel: {
+      ...personnel,
       tenures: personnel.tenures.map((x) => (gone.has(x.office) && (holdsAt(x, t) || (!x.ended && Date.parse(x.from) > t)) ? { ...x, ended: { at, reason: '職位裁撤' } } : x)),
       pending: personnel.pending.filter((p) => !gone.has(p.office)),
       closed: [

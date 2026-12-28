@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { LoginConfig, Policy, Roles, SetupHolder, SiteRecordType, SiteSettings } from '@bqsu/core';
+import type { AmendChange, AmendDraft, LoginConfig, Policy, Roles, SetupHolder, SiteRecordType, SiteSettings } from '@bqsu/core';
 import { signChange } from '../auth';
 import type { AuthState } from '../auth';
 import { useShell } from '../shell/ShellContext';
@@ -31,8 +31,87 @@ export interface GovView {
   testing: { until: string; active: boolean } | null;
   login?: LoginConfig;
   history: Array<{ epoch: number; startedAt: string; endedAt: string; outcome: 'rejected' | 'expired' | 'reset'; by?: { name?: string }; reason?: string; wasActive: boolean }>;
+  personnel?: { tenures: TenureView[]; pending: PendingView[]; closed: ClosedView[] };
+  amend?: { pending: AmendPendingView | null; done: AmendDoneView[]; closed: Array<{ n: number; outcome: 'rejected' | 'withdrawn'; at: string; by: PersonView; reason?: string }> };
   /** 測試階段結束後的停用：7 天內已經同意的人 */
   resetVotes?: Array<{ office: string; at: string; name?: string; reason?: string }>;
+}
+
+export interface PersonView {
+  name?: string;
+  email?: string;
+}
+
+/** 一段任期（沒登入看不到 email） */
+export interface TenureView {
+  id: string;
+  office: string;
+  email?: string;
+  name?: string;
+  from: string;
+  until?: string;
+  basis?: string;
+  proxy?: boolean;
+  ended?: { at: string; reason: string; n?: number };
+  /** 在任（含看守）或還沒就職 */
+  current: boolean;
+}
+
+export interface PendingView {
+  n: number;
+  type: 'gov.appoint' | 'gov.dismiss';
+  stage: 'countersign' | 'consent';
+  office: string;
+  organ: string;
+  email?: string;
+  name?: string;
+  until?: string;
+  start?: string;
+  basis?: string;
+  reason?: string;
+  proxy?: boolean;
+  by: PersonView;
+  at: string;
+}
+
+export interface ClosedView {
+  n: number;
+  outcome: 'denied' | 'withdrawn' | 'rejected' | 'abolished';
+  at: string;
+  by: PersonView;
+  reason?: string;
+}
+
+export interface AmendPendingView {
+  n: number;
+  draft: AmendDraft;
+  changes: AmendChange[];
+  basis: string;
+  note?: string;
+  need: string[];
+  signed: Array<{ organ: string; by: PersonView; at: string }>;
+  by: PersonView;
+  at: string;
+}
+
+export interface AmendDoneView {
+  n: number;
+  at: string;
+  changes: AmendChange[];
+  basis: string;
+  note?: string;
+  by: PersonView;
+}
+
+/** 伺服器算好的「我能做哪些任免」 */
+export interface MyPersonnel {
+  appoint: Array<{ office: string; proxy: boolean; endorse: boolean }>;
+  dismiss: Array<{ office: string; proxy: boolean; endorse: boolean }>;
+  consent: number[];
+  countersign: number[];
+  withdraw: number[];
+  resign: string[];
+  rename: string[];
 }
 
 export interface GovMe {
@@ -41,6 +120,8 @@ export interface GovMe {
   toConfirm: boolean;
   can: { start: boolean; confirm: boolean; reject: boolean; reset: boolean; testing: boolean; adoptLogin: boolean };
   loginMismatch: boolean;
+  personnel?: MyPersonnel | null;
+  amend?: { edit: { endorse: boolean } | null; countersign: boolean; withdraw: boolean } | null;
 }
 
 export interface GovLogEntry {

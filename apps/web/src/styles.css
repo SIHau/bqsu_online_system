@@ -1061,3 +1061,52 @@ button.choice {
     overflow-x: auto;
   }
 }
+
+/* 人事總覽的數字 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8em, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.stats > div {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.stats strong {
+  display: block;
+  font-size: 22px;
+}
+
+/* 人事：職位設定的勾選群組佔滿一列，選項自動換行 */
+.form fieldset {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+.form fieldset legend {
+  font-size: 0.9rem;
+  color: var(--muted);
+  padding: 0 0.25rem;
+}
+.form fieldset .checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.form fieldset > input {
+  margin-top: 0.5rem;
+  width: 100%;
+}
+.editor > input {
+  width: 100%;
+  margin: 0.5rem 0;
+}
+.editor > summary {
+  cursor: pointer;
+  font-weight: 600;
+}

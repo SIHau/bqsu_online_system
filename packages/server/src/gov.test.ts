@@ -79,11 +79,13 @@ describe('治理紀錄 API', () => {
     expect(await rolesFor(d.store, president.me.account.email, T0)).toMatchObject({ active: true, offices: [{ label: '學生會會長', caretaker: false }] });
   });
 
-  it('沒登入看不到 email；登入的人看得到', async () => {
-    const d = deps();
+  it('沒登入只看得到名冊公開的職位、看不到 email；登入的人看得到', async () => {
+    const d = deps({ template: { ...(template as Policy), offices: (template as Policy).offices.map((o) => (o.id === 'student-union/president' ? { ...o, public: true } : o)) } });
     await setup(d);
     const pub = (await (await get(d, '/api/gov'))!.json() as any).gov;
-    expect(pub.holders[0]).toEqual({ office: 'student-union/president', name: '會長', until });
+    expect(pub.holders).toEqual([{ office: 'student-union/president', name: '會長', until }]);
+    expect(pub.personnel.tenures.map((x: { office: string }) => x.office)).toEqual(['student-union/president']);
+    expect(pub.personnel.tenures[0].email).toBeUndefined();
     expect(pub.initiator).toEqual({ name: '系統設計者' });
     const mine = (await (await get(d, '/api/gov', student))!.json() as any).gov;
     expect(mine.holders[0].email).toBe('310001@school.edu.tw');
@@ -136,11 +138,35 @@ describe('治理紀錄 API', () => {
     expect(after.me.personnel.consent).toEqual([2]);
     expect(after.me.personnel.withdraw).toEqual([2]);
     const pub = (await (await get(d, '/api/gov'))!.json() as any).gov;
-    expect(pub.personnel.pending[0].email).toBeUndefined();
-    expect(pub.personnel.tenures[0].email).toBeUndefined();
+    expect(pub.personnel.pending).toEqual([]);
+    expect(pub.personnel.tenures).toEqual([]);
     expect((await act(d, president, 'gov.consent', { appointment: 2, resolution: '通過' }))!.status).toBe(403);
     expect((await act(d, speaker, 'gov.consent', { appointment: 2, resolution: '第一次常會通過' }))!.status).toBe(200);
     expect(await rolesFor(d.store, student.me.account.email, T0)).toMatchObject({ offices: [{ office: 'council/deputy-speaker' }] });
+  });
+});
+
+describe('顯示名稱', () => {
+  it('沒填姓名時用登入時記下的 Google 名字；本人與管理任免的人可以改', async () => {
+    const d = deps();
+    const policy = (await (await get(d, '/api/gov/template'))!.json() as any).policy as Policy;
+    await act(d, builder, 'gov.setup.start', {
+      policy,
+      holders: [
+        { office: 'council/speaker', email: speaker.me.account.email, until },
+        { office: 'admin/admin', email: admin.me.account.email },
+      ],
+    });
+    const nameOf = async () => (await (await get(d, '/api/gov', student))!.json() as any).gov.personnel.tenures.find((x: { office: string }) => x.office === 'council/speaker').name;
+    expect(await nameOf()).toBeUndefined();
+    await get(d, '/api/gov/me', speaker);
+    expect(await nameOf()).toBe('議長');
+    expect((await (await get(d, '/api/gov/me', admin))!.json() as any).personnel.rename).toEqual([speaker.me.account.email, admin.me.account.email]);
+    expect((await act(d, student, 'gov.name.set', { email: speaker.me.account.email, name: '亂改' }))!.status).toBe(403);
+    expect((await act(d, speaker, 'gov.name.set', { email: speaker.me.account.email, name: '陳議長' }))!.status).toBe(200);
+    expect(await nameOf()).toBe('陳議長');
+    expect((await act(d, admin, 'gov.name.set', { email: speaker.me.account.email, name: '' }))!.status).toBe(200);
+    expect(await nameOf()).toBe('議長');
   });
 });
 
@@ -163,7 +189,7 @@ describe('職務更動 API', () => {
     const b = await r!.json() as any;
     expect(b.gov.amend.pending).toMatchObject({ n: 2, need: ['council'], changes: [{ text: '修改「學生議會收發文承辦人」的席次' }] });
     expect(b.me.amend.withdraw).toBe(true);
-    expect((await (await get(d, '/api/gov'))!.json() as any).gov.amend.pending.by.email).toBeUndefined();
+    expect((await (await get(d, '/api/gov'))!.json() as any).gov.amend.pending).toBeNull();
     expect((await (await get(d, '/api/gov/me', speaker))!.json() as any).amend.countersign).toBe(true);
     expect((await act(d, president, 'gov.office.countersign', { record: 2 }))!.status).toBe(403);
     const ok = await (await act(d, speaker, 'gov.office.countersign', { record: 2 }))!.json() as any;
