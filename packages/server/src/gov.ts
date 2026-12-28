@@ -1,0 +1,178 @@
+import { GOV_RECORD_TYPES, awaiting, checkGovOp, deriveGov, hasPower, loginMismatch, normEmail, officeOf, rolesOf, testingActive, withAdmin } from '@bqsu/core';
+import type { GovRecord, GovRecordType, GovState, LoginConfig, Policy, Roles, SetupHolder, SignedAction } from '@bqsu/core';
+import type { Store } from './auth';
+import type { Me } from './council';
+import { json } from './http';
+import { checkAction, logEntry } from './log';
+import type { LogEntry } from './log';
+
+/**
+ * 治理紀錄 API（/api/gov/*）：啟用、首長確認、退回、停用、測試階段、登入設定。
+ * 能不能做只看登入的帳號（checkGovOp）；每筆另附裝置簽章，連同帳號、裝置、時間存在紀錄旁邊當證據。
+ * 紀錄只增不減：停用也是一筆紀錄，舊的都還在（封存）。
+ */
+
+export interface GovDeps {
+  store: Store;
+  whoami(req: Request): Promise<Me | null>;
+  /** 部署設定指定、可以發起啟用的帳號 email */
+  initiators: string[];
+  /** 部署設定的登入設定 */
+  login?: LoginConfig;
+  /** 新網站啟用時用的機關與職位範本 */
+  template: Policy;
+  now(): number;
+}
+
+const K = {
+  count: 'gov:n',
+  record: (n: number) => `gov:rec:${String(n).padStart(6, '0')}`,
+  entry: (n: number) => `gov:entry:${String(n).padStart(6, '0')}`,
+};
+
+export async function readRecords(store: Store): Promise<GovRecord[]> {
+  const count = (await store.get<number>(K.count)) ?? 0;
+  const out: GovRecord[] = [];
+  for (let n = 1; n <= count; n++) {
+    const r = await store.get<GovRecord>(K.record(n));
+    if (r) out.push(r);
+  }
+  return out;
+}
+
+/** 現在的狀態（給同一個 Worker 的其他模組問職位用） */
+export const govState = async (store: Store, nowMs: number) => deriveGov(await readRecords(store), nowMs);
+
+async function readBody(req: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const b = await req.json();
+    return b && typeof b === 'object' ? (b as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 沒登入的人看不到名單上的 email */
+const holderView = (h: SetupHolder, withEmail: boolean) => ({ office: h.office, ...(h.name ? { name: h.name } : {}), ...(h.until ? { until: h.until } : {}), ...(withEmail ? { email: h.email } : {}) });
+
+export function publicGov(s: GovState, withEmail: boolean, nowMs: number) {
+  return {
+    status: s.status,
+    epoch: s.epoch,
+    ...(s.policy ? { policy: s.policy } : {}),
+    holders: s.holders.map((h) => holderView(h, withEmail)),
+    endorsers: s.endorsers.map((h) => holderView(h, withEmail)),
+    awaiting: awaiting(s).map((h) => holderView(h, withEmail)),
+    confirmed: s.confirmed.map((c) => ({ at: c.at, ...holderView(s.endorsers.find((h) => h.email === c.email)!, withEmail) })),
+    ...(s.initiator ? { initiator: { name: s.initiator.name, ...(withEmail && s.initiator.email ? { email: s.initiator.email } : {}) } } : {}),
+    ...(s.startedAt ? { startedAt: s.startedAt } : {}),
+    ...(s.expiresAt ? { expiresAt: s.expiresAt } : {}),
+    ...(s.activeAt ? { activeAt: s.activeAt } : {}),
+    testing: s.policy?.testing ? { until: s.policy.testing.until, active: testingActive(s, nowMs) } : null,
+    ...(s.login ? { login: s.login } : {}),
+    history: s.history.map((h) => ({ ...h, by: h.by ? { name: h.by.name } : undefined })),
+  };
+}
+
+/** 我在治理紀錄裡的身分，以及畫面上每個按鈕能不能按（伺服器收到時會再檢查一次） */
+export function myGov(s: GovState, me: Me, deps: Pick<GovDeps, 'initiators' | 'login'>, nowMs: number) {
+  const who = { actor: me.account.actor, email: me.account.email, name: me.account.name };
+  const ctx = { initiators: deps.initiators, login: deps.login, nowMs };
+  const ok = (type: GovRecordType, body: Record<string, unknown>) => checkGovOp(s, type, body, who, ctx) === null;
+  const email = normEmail(me.account.email);
+  const roles = rolesOf(s, email, nowMs);
+  return {
+    roles,
+    /** 名單上要我確認、我還沒確認 */
+    toConfirm: s.status === 'pending' && awaiting(s).some((h) => h.email === email),
+    can: {
+      // 發起時名單還沒填：只看身分與狀態
+      start: deps.initiators.includes(email) && s.status === 'none',
+      confirm: ok('gov.setup.confirm', { epoch: s.epoch }),
+      reject: s.status === 'pending' && s.endorsers.some((h) => h.email === email),
+      reset: s.status !== 'none' && ok('gov.setup.reset', { epoch: s.epoch }),
+      testing: s.status === 'active' && ok('gov.testing.set', { until: s.policy?.testing?.until ?? '' }),
+      adoptLogin: ok('gov.login.adopt', {}),
+    },
+    loginMismatch: loginMismatch(s, deps.login),
+  };
+}
+
+/** 看得到完整紀錄（含裝置）：管理員、測試人員、機關首長 */
+const canSeeLog = (s: GovState, roles: Roles) => roles.admin || roles.tester || roles.offices.some((o) => !!(s.policy && officeOf(s.policy, o.office)?.head));
+
+export async function handleGov(req: Request, path: string, deps: GovDeps): Promise<Response | null> {
+  if (path !== '/api/gov' && !path.startsWith('/api/gov/')) return null;
+  const { store } = deps;
+  const nowMs = deps.now();
+  const records = await readRecords(store);
+  const s = deriveGov(records, nowMs);
+
+  // 公開：誰在名單上（沒登入看不到 email）、狀態、歷史
+  if (path === '/api/gov' && req.method === 'GET') {
+    const me = await deps.whoami(req);
+    return json({ gov: publicGov(s, !!me, nowMs) });
+  }
+
+  // 新網站啟用用的範本：板中的機關與職位，加上中央管理的管理員
+  if (path === '/api/gov/template' && req.method === 'GET') return json({ policy: withAdmin(deps.template) });
+
+  const me = await deps.whoami(req);
+  if (!me) return json({ error: '尚未登入' }, 401);
+
+  if (path === '/api/gov/me' && req.method === 'GET') return json(myGov(s, me, deps, nowMs));
+
+  if (path === '/api/gov/log' && req.method === 'GET') {
+    if (!canSeeLog(s, rolesOf(s, me.account.email, nowMs))) return json({ error: '只有管理員、測試人員或機關首長可以看完整紀錄' }, 403);
+    const log: Array<GovRecord & { entry?: LogEntry }> = [];
+    for (const r of records) {
+      const entry = await store.get<LogEntry>(K.entry(r.n));
+      log.push(entry ? { ...r, entry } : r);
+    }
+    return json({ log });
+  }
+
+  // POST /api/gov/act { action }：一個治理動作，種類寫在裝置簽章裡
+  if (path === '/api/gov/act' && req.method === 'POST') {
+    const b = await readBody(req);
+    const type = (b?.action as Partial<SignedAction> | undefined)?.type as GovRecordType;
+    if (!GOV_RECORD_TYPES.includes(type)) return json({ error: '不認得的動作' }, 400);
+    const a = checkAction(me, b?.action, type, nowMs);
+    if (!a.ok) return json({ error: a.problem }, 400);
+    const body = (a.action.body && typeof a.action.body === 'object' ? a.action.body : {}) as Record<string, unknown>;
+    const who = { actor: me.account.actor, email: me.account.email, name: me.account.name };
+    const problem = checkGovOp(s, type, body, who, { initiators: deps.initiators, login: deps.login, nowMs });
+    if (problem) return json({ error: problem }, 403);
+    // 記下的內容：登入設定一律用伺服器的部署設定，不採用網頁送來的
+    const recorded: Record<string, unknown> =
+      type === 'gov.setup.start'
+        ? { policy: body.policy, holders: body.holders, ...(deps.login ? { login: deps.login } : {}) }
+        : type === 'gov.login.adopt'
+          ? { login: deps.login }
+          : body;
+    const n = records.length + 1;
+    const record: GovRecord = {
+      n,
+      type,
+      actor: me.account.actor,
+      ...(me.account.email ? { email: normEmail(me.account.email) } : {}),
+      ...(me.account.name ? { name: me.account.name } : {}),
+      at: new Date(nowMs).toISOString(),
+      body: recorded,
+    };
+    await store.put(K.record(n), record);
+    await store.put(K.entry(n), logEntry(me, a.action, nowMs));
+    await store.put(K.count, n);
+    const next = deriveGov([...records, record], nowMs);
+    return json({ gov: publicGov(next, true, nowMs), me: myGov(next, me, deps, nowMs) });
+  }
+
+  return json({ error: '找不到' }, 404);
+}
+
+/** 給同一個 Worker 的其他模組：某個帳號的職位 */
+export async function rolesFor(store: Store, email: string | undefined, nowMs: number): Promise<Roles> {
+  return rolesOf(await govState(store, nowMs), email, nowMs);
+}
+
+export { hasPower };

@@ -20,6 +20,7 @@
 | 同上 → Variables | `GOOGLE_CLIENT_ID` | Google Cloud「網頁應用程式」OAuth 用戶端 ID |
 | 同上 → Variables | `GOOGLE_HOSTED_DOMAIN` | 學校 Google Workspace 網域，多個以逗號分隔 |
 | 同上 → Variables（選填） | `SITE_TITLE` | 網站標題；沒設定是「板橋高中學聯會數位系統」 |
+| 同上 → Variables | `SETUP_ADMINS` | 可以發起啟用的學校帳號 email，多個以逗號分隔（系統設計者建置時設定）；沒設定時沒有人能發起啟用 |
 | Google Cloud → OAuth 用戶端 → 已授權的重新導向 URI | `https://banqiaosu.org/` | 登入回來的網址 |
 
 `banqiaosu.org` 這個網域要在同一個 Cloudflare 帳號裡；根網域原本有其他 DNS 紀錄（例如 A、CNAME）時，Cloudflare 會拒絕建立自訂網域，要先刪掉那筆紀錄。`vote.banqiaosu.org` 是舊的選舉站，不受影響。
