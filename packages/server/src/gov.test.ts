@@ -32,7 +32,8 @@ const builder = user('900001', '系統設計者');
 const president = user('310001', '會長');
 const speaker = user('310002', '議長');
 const student = user('510001', '同學');
-const everyone = [builder, president, speaker, student];
+const admin = user('310006', '管理員');
+const everyone = [builder, president, speaker, student, admin];
 
 function deps(over: Partial<GovDeps> = {}): GovDeps {
   return {
@@ -54,11 +55,12 @@ const act = (d: GovDeps, u: User, type: string, body: unknown, key = u.key) =>
     d,
   );
 
-async function setup(d: GovDeps) {
+async function setup(d: GovDeps, extra: Array<Record<string, unknown>> = []) {
   const policy = (await (await get(d, '/api/gov/template'))!.json() as any).policy as Policy;
   const holders = [
     { office: 'student-union/president', email: president.me.account.email, name: '會長', until },
     { office: 'council/speaker', email: speaker.me.account.email, name: '議長', until },
+    ...extra,
   ];
   return act(d, builder, 'gov.setup.start', { policy, holders });
 }
@@ -139,6 +141,34 @@ describe('治理紀錄 API', () => {
     expect((await act(d, president, 'gov.consent', { appointment: 2, resolution: '通過' }))!.status).toBe(403);
     expect((await act(d, speaker, 'gov.consent', { appointment: 2, resolution: '第一次常會通過' }))!.status).toBe(200);
     expect(await rolesFor(d.store, student.me.account.email, T0)).toMatchObject({ offices: [{ office: 'council/deputy-speaker' }] });
+  });
+});
+
+describe('職務更動 API', () => {
+  it('管理員送出要首長背書；畫面拿得到能不能改、能不能背書；生效後名單跟著變', async () => {
+    const d = deps();
+    await setup(d, [{ office: 'admin/admin', email: admin.me.account.email, name: '管理員' }]);
+    const am = await (await get(d, '/api/gov/me', admin))!.json() as any;
+    expect(am.amend).toEqual({ edit: { endorse: true }, countersign: false, withdraw: false });
+    expect((await (await get(d, '/api/gov/me', speaker))!.json() as any).amend.edit).toBeNull();
+    const policy = (await (await get(d, '/api/gov'))!.json() as any).gov.policy as Policy;
+    const draft = {
+      organs: policy.organs,
+      offices: policy.offices.map((o) => (o.id === 'council/clerk' ? { ...o, seats: 5 } : o)),
+      resetBy: policy.resetBy,
+      basis: '學生議會處務規程修正',
+    };
+    const r = await act(d, admin, 'gov.office.amend', draft);
+    expect(r!.status).toBe(200);
+    const b = await r!.json() as any;
+    expect(b.gov.amend.pending).toMatchObject({ n: 2, need: ['council'], changes: [{ text: '修改「學生議會收發文承辦人」的席次' }] });
+    expect(b.me.amend.withdraw).toBe(true);
+    expect((await (await get(d, '/api/gov'))!.json() as any).gov.amend.pending.by.email).toBeUndefined();
+    expect((await (await get(d, '/api/gov/me', speaker))!.json() as any).amend.countersign).toBe(true);
+    expect((await act(d, president, 'gov.office.countersign', { record: 2 }))!.status).toBe(403);
+    const ok = await (await act(d, speaker, 'gov.office.countersign', { record: 2 }))!.json() as any;
+    expect(ok.gov.amend.pending).toBeNull();
+    expect(ok.gov.policy.offices.find((o: { id: string }) => o.id === 'council/clerk').seats).toBe(5);
   });
 });
 

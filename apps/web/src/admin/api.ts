@@ -31,6 +31,8 @@ export interface GovView {
   testing: { until: string; active: boolean } | null;
   login?: LoginConfig;
   history: Array<{ epoch: number; startedAt: string; endedAt: string; outcome: 'rejected' | 'expired' | 'reset'; by?: { name?: string }; reason?: string; wasActive: boolean }>;
+  /** 測試階段結束後的停用：7 天內已經同意的人 */
+  resetVotes?: Array<{ office: string; at: string; name?: string; reason?: string }>;
 }
 
 export interface GovMe {

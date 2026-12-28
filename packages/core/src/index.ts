@@ -17,4 +17,5 @@ export * from './student';
 export * from './council';
 export * from './setup';
 export * from './personnel';
+export * from './amend';
 export * from './site';

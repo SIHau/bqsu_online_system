@@ -188,8 +188,15 @@ function Reset({ gov, busy, onReset }: { gov: GovView; busy: boolean; onReset(re
       <p className="small">
         {gov.status === 'pending'
           ? '撤回後名單作廢，可以修改後重新送出。'
-          : '停用後網站回到還沒啟用，所有職位都失效，要重新啟用。舊的紀錄不會刪除。只有測試階段內可以停用。'}
+          : gov.testing?.active
+            ? '停用後網站回到還沒啟用，所有職位都失效，要重新啟用。舊的紀錄不會刪除。'
+            : `測試階段已經結束：要${(gov.policy?.resetBy ?? []).map((o) => (gov.policy ? officeLabel(gov.policy, o) : o)).join('、')}都在 7 天內按停用才會停用。停用後所有職位都失效，舊的紀錄不會刪除。`}
       </p>
+      {!!gov.resetVotes?.length && (
+        <p className="small">
+          已經同意：{gov.resetVotes.map((v) => `${v.name ?? '（未填姓名）'}（${gov.policy ? officeLabel(gov.policy, v.office) : v.office}）`).join('、')}
+        </p>
+      )}
       <div className="form">
         <label>
           理由（選填）
