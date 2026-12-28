@@ -1,15 +1,16 @@
 import { DurableObject } from 'cloudflare:workers';
-import { BANQIAO_STUDENT_FORMAT, NO_ROLES, googleKeys, hasPower, normEmail } from '@bqsu/core';
+import { NO_ROLES, accountEmails, googleKeys, hasPower, normEmail } from '@bqsu/core';
 import type { GoogleConfig, LoginConfig, Policy, Roles } from '@bqsu/core';
 import { handleAuth, json } from './http';
 import { handleCouncil } from './council';
 import type { LiveMessage, Me } from './council';
-import { handleGov, rolesFor } from './gov';
+import { accountAccessOf, govState, handleGov, rolesFor } from './gov';
+import { handleSite, readSite } from './site';
 import template from '../../../templates/banqiao-2026-10.json';
 import type { LoginRules } from './auth';
 
 /**
- * 平台 Worker：登入（/api/auth/*）、治理紀錄（/api/gov/*）、議事（/api/council/*）；網頁由 assets 提供。
+ * 平台 Worker：登入（/api/auth/*）、治理紀錄（/api/gov/*）、網站設定（/api/site/*）、議事（/api/council/*）；網頁由 assets 提供。
  */
 export interface Env {
   AUTH: DurableObjectNamespace<AuthStore>;
@@ -21,6 +22,9 @@ export interface Env {
   GOOGLE_HOSTED_DOMAIN?: string;
   /** Actions Variable SETUP_ADMINS：可以發起啟用的學校帳號 email，多個以逗號分隔（系統設計者建置時設定） */
   SETUP_ADMINS?: string;
+  /** 部署時帶入：GitHub commit 與部署時間（系統狀態顯示） */
+  BUILD_SHA?: string;
+  BUILD_AT?: string;
 }
 
 export function googleConfig(env: Pick<Env, 'GOOGLE_CLIENT_ID' | 'GOOGLE_HOSTED_DOMAIN'>): GoogleConfig | undefined {
@@ -51,8 +55,17 @@ async function whoami(env: Env, req: Request): Promise<Me | null> {
 /** 問治理紀錄某個帳號現在的職位（同一個 Worker 內部用，不經過公開網址） */
 async function rolesOf(env: Env, email: string | undefined): Promise<Roles> {
   if (!email) return NO_ROLES;
-  const res = await env.GOV.get(env.GOV.idFromName('site')).fetch(new Request(`https://gov/internal/roles?email=${encodeURIComponent(email)}`));
+  const res = await gov(env).fetch(new Request(`https://gov/internal/roles?email=${encodeURIComponent(email)}`));
   return res.ok ? ((await res.json()) as Roles) : NO_ROLES;
+}
+
+const gov = (env: Env) => env.GOV.get(env.GOV.idFromName('site'));
+
+/** 登入規則：學號格式來自網站設定，機關帳號來自治理紀錄裡的職位設定 */
+async function loginRules(env: Env): Promise<LoginRules> {
+  const res = await gov(env).fetch(new Request('https://gov/internal/login-rules'));
+  if (!res.ok) throw new Error(`讀不到登入規則（${res.status}）`);
+  return (await res.json()) as LoginRules;
 }
 
 /** 帳號、登入憑證、裝置紀錄都在同一個實例，登出裝置時能一次讓憑證失效 */
@@ -64,29 +77,48 @@ export class AuthStore extends DurableObject<Env> {
         get: (k) => storage.get(k),
         put: (k, v) => storage.put(k, v),
         delete: (k) => storage.delete(k),
+        list: (prefix) => storage.list({ prefix }),
       },
       config: googleConfig(this.env),
       trust: async (force) => ({ googleKeys: await googleKeys(force) }),
-      // 網站設定（學號格式、機關帳號）由中央管理改；還沒設定時用板中的預設
-      rules: async () => ({ studentFormat: BANQIAO_STUDENT_FORMAT, organAccounts: [], ...((await storage.get<Partial<LoginRules>>('settings:login')) ?? {}) }),
+      // 學號格式在中央管理的網站設定改；機關帳號在職位設定裡
+      rules: () => loginRules(this.env),
       // 管理員（與測試階段的測試人員）可以替別人登出裝置
       isAdmin: async (account) => {
         const r = await rolesOf(this.env, account.email);
         return r.admin || r.tester;
       },
+      // 登入名單：網站還沒啟用時只有部署設定指定、可以發起啟用的帳號；啟用後看職位權限（使用者 2026-12-28）
+      accountAccess: async (account) => accountAccessOf(await rolesOf(this.env, account.email), account.email, setupAdmins(this.env)),
       now: () => Date.now(),
     });
     return res ?? json({ error: '找不到' }, 404);
   }
 }
 
-/** 治理紀錄：啟用、確認、退回、停用、測試階段、登入設定（之後的任免也在這裡） */
+/** 治理紀錄：啟用、確認、退回、停用、測試階段、登入設定（之後的任免也在這裡）；網站設定也在這裡，才能直接算職位 */
 export class GovStore extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const storage = this.ctx.storage;
     const store = { get: <T>(k: string) => storage.get<T>(k), put: (k: string, v: unknown) => storage.put(k, v), delete: (k: string) => storage.delete(k) };
     const url = new URL(req.url);
     if (url.pathname === '/internal/roles') return json(await rolesFor(store, url.searchParams.get('email') ?? undefined, Date.now()));
+    if (url.pathname === '/internal/login-rules') {
+      const s = await govState(store, Date.now());
+      const rules: LoginRules = { studentFormat: (await readSite(store)).studentFormat, organAccounts: s.status === 'active' && s.policy ? accountEmails(s.policy) : [] };
+      return json(rules);
+    }
+    if (url.pathname === '/api/site' || url.pathname.startsWith('/api/site/')) {
+      const site = await handleSite(req, url.pathname, {
+        store,
+        whoami: (r) => whoami(this.env, r),
+        roles: (email) => rolesFor(store, email, Date.now()),
+        initiators: setupAdmins(this.env),
+        version: { sha: this.env.BUILD_SHA, at: this.env.BUILD_AT },
+        now: () => Date.now(),
+      });
+      return site ?? json({ error: '找不到' }, 404);
+    }
     const res = await handleGov(req, url.pathname, {
       store,
       whoami: (r) => whoami(this.env, r),
@@ -164,7 +196,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const path = new URL(req.url).pathname;
     if (path.startsWith('/api/auth/')) return env.AUTH.get(env.AUTH.idFromName('site')).fetch(req);
-    if (path === '/api/gov' || path.startsWith('/api/gov/')) return env.GOV.get(env.GOV.idFromName('site')).fetch(req);
+    if (path === '/api/gov' || path.startsWith('/api/gov/') || path === '/api/site' || path.startsWith('/api/site/')) return gov(env).fetch(req);
     if (path === '/api/council' || path.startsWith('/api/council/')) return env.COUNCIL.get(env.COUNCIL.idFromName('site')).fetch(req);
     if (path.startsWith('/api/')) return json({ error: '找不到' }, 404);
     return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });

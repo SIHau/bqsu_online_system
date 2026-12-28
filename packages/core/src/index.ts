@@ -17,3 +17,4 @@ export * from './action';
 export * from './student';
 export * from './council';
 export * from './setup';
+export * from './site';

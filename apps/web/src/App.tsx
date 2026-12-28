@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { AdminPage } from './admin/AdminPage';
 import { CouncilRoute } from './council/CouncilRoute';
 import { ScreenPage } from './council/ScreenPage';
 import { VotePage } from './council/VotePage';
@@ -11,12 +12,12 @@ import { interceptLinks, usePath } from './shell/navigate';
 import { gateOf, matchRoute } from './shell/routes';
 import type { AuthEnv } from './auth';
 import { ShellProvider, useShell } from './shell/ShellContext';
-import { SITE_TITLE } from './site';
 
 /** 路由表的 id → 頁面。之後搬過來的系統在這裡加一行 */
 const PAGES: Record<string, (rest: string[]) => ReactNode> = {
   home: () => <Home />,
   account: () => <Account />,
+  admin: (rest) => <AdminPage tab={rest[0] ?? 'status'} />,
   council: (rest) => <CouncilRoute rest={rest} />,
   // 每個機關固定一個投票網址；沒寫機關時是學生議會
   vote: (rest) => <VotePage organ={rest[0] ?? 'council'} />,
@@ -32,8 +33,8 @@ function Router() {
     return () => document.removeEventListener('click', interceptLinks);
   }, []);
   useEffect(() => {
-    document.title = route && route.id !== 'home' ? `${route.title}｜${SITE_TITLE}` : SITE_TITLE;
-  }, [route]);
+    document.title = route && route.id !== 'home' ? `${route.title}｜${shell.title}` : shell.title;
+  }, [route, shell.title]);
   let page: ReactNode;
   if (!route) page = <NotFoundCard />;
   else if (!shell.ready) page = <p className="muted">載入中…</p>;

@@ -1,5 +1,5 @@
 import type { GoogleConfig, IdentityTrust } from '@bqsu/core';
-import { accountOf, authenticate, login, renameDevice, setPrefs, signOut, signOutAllDevices, signOutDevice } from './auth';
+import { accountOf, accountsCsv, authenticate, listAccounts, login, renameDevice, setPrefs, signOut, signOutAllDevices, signOutDevice } from './auth';
 import type { Account, LoginRules, Store } from './auth';
 
 /** 登入相關的 API。只處理 /api/auth/*，其他回 null 交給下一個模組 */
@@ -12,6 +12,8 @@ export interface AuthDeps {
   rules(): Promise<LoginRules>;
   /** 是不是管理員（能替別人登出裝置）；職位搬過來前一律不是 */
   isAdmin?(account: Account): Promise<boolean>;
+  /** 登入名單：誰看得到（發文、任免、職務設定的權限）、誰能匯出（任免、管理員） */
+  accountAccess?(account: Account): Promise<{ view: boolean; export: boolean }>;
   now(): number;
 }
 
@@ -85,6 +87,18 @@ export async function handleAuth(req: Request, path: string, deps: AuthDeps): Pr
   if (path === '/api/auth/prefs' && req.method === 'POST') {
     const prefs = await setPrefs(store, me.account.actor, await body(req));
     return prefs ? json({ prefs }) : json({ error: '找不到帳號' }, 404);
+  }
+
+  if ((path === '/api/auth/accounts' || path === '/api/auth/accounts.csv') && req.method === 'GET') {
+    const access = (await deps.accountAccess?.(me.account)) ?? { view: false, export: false };
+    const csv = path.endsWith('.csv');
+    if (csv ? !access.export : !access.view) return json({ error: csv ? '只有能任免的人與管理員可以匯出登入名單' : '你沒有查看登入名單的權限' }, 403);
+    const all = new URL(req.url).searchParams.get('all') === '1';
+    const r = await listAccounts(store, deps.now(), all);
+    if (!csv) return json({ ...r, canExport: access.export });
+    return new Response(accountsCsv(r.accounts), {
+      headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="accounts.csv"', 'cache-control': 'no-store' },
+    });
   }
 
   if (path === '/api/auth/accounts/devices' && req.method === 'GET') {

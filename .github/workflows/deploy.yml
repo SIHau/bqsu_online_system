@@ -78,4 +78,6 @@ jobs:
           if [ -n "$VITE_GOOGLE_HOSTED_DOMAIN" ]; then VARS+=(--var "GOOGLE_HOSTED_DOMAIN:$(printf '%s' "$VITE_GOOGLE_HOSTED_DOMAIN" | tr -d '[:space:]')"); fi
           # 可以發起啟用的帳號（系統設計者建置時設定）
           if [ -n "$SETUP_ADMINS" ]; then VARS+=(--var "SETUP_ADMINS:$(printf '%s' "$SETUP_ADMINS" | tr -d '[:space:]')"); else echo "::warning::沒有設定 SETUP_ADMINS，沒有人能發起啟用。"; fi
+          # 系統狀態顯示目前的版本與部署時間
+          VARS+=(--var "BUILD_SHA:$GITHUB_SHA" --var "BUILD_AT:$(date -u +%Y-%m-%dT%H:%M:%SZ)")
           npx wrangler deploy --config packages/server/wrangler.jsonc "${VARS[@]}"

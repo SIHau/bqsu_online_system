@@ -135,3 +135,17 @@ describe('治理紀錄 API', () => {
     expect((await setup(d))!.status).toBe(200);
   });
 });
+
+describe('登入名單的權限', () => {
+  it('還沒啟用時只有部署設定指定的帳號；啟用後看發文、任免、職務設定權限，匯出要任免權限', async () => {
+    const { accountAccessOf } = await import('./gov');
+    const none = { active: false, offices: [], tester: false, admin: false };
+    expect(accountAccessOf(none, 'a@x', ['a@x'])).toEqual({ view: true, export: true });
+    expect(accountAccessOf(none, 'b@x', ['a@x'])).toEqual({ view: false, export: false });
+    const office = (powers: any[]) => ({ active: true, tester: false, admin: false, offices: [{ office: 'o', label: 'o', organ: 'council', powers }] });
+    expect(accountAccessOf(office(['doc.send']), 'b@x', [])).toEqual({ view: true, export: false });
+    expect(accountAccessOf(office(['personnel.manage']), 'b@x', [])).toEqual({ view: true, export: true });
+    expect(accountAccessOf(office(['meeting.vote']), 'b@x', [])).toEqual({ view: false, export: false });
+    expect(accountAccessOf({ ...office([]), admin: true }, 'b@x', [])).toEqual({ view: true, export: true });
+  });
+});

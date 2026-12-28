@@ -1,10 +1,9 @@
 import { STANDING_LABELS } from '../access/access';
 import { LoginButtons } from '../shell/Cards';
 import { useShell } from '../shell/ShellContext';
-import { SITE_TITLE } from '../site';
 
 export function Home() {
-  const { ready, auth, access } = useShell();
+  const { ready, auth, access, title } = useShell();
   if (!ready) return <p className="muted">載入中…</p>;
   const account = auth?.account;
   return (
@@ -17,7 +16,7 @@ export function Home() {
       )}
       {auth?.offline && <p className="notice">目前連不上伺服器：只能看這台裝置已經載入過的內容，不能修改。</p>}
       <section className="card hero">
-        <h1>{SITE_TITLE}</h1>
+        <h1>{title}</h1>
         {account ? (
           <p>
             {account.name ?? account.email}，你好。你目前的身分是 <strong>{account.kind === 'organ' ? '機關帳號' : STANDING_LABELS[access.standing]}</strong>
