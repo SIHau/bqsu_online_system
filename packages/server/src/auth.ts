@@ -14,6 +14,8 @@ export interface Store {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<boolean>;
+  /** 依前綴列出（登入名單用）；Durable Object storage 的 list({ prefix }) */
+  list?<T>(prefix: string): Promise<Map<string, T>>;
 }
 
 /** 登入憑證有效 30 天；用到時延長 */
@@ -269,4 +271,56 @@ export const accountOf = (store: Store, actor: string) => store.get<Account>(acc
 /** 只登出這一張憑證（按「登出」） */
 export async function signOut(store: Store, token: string): Promise<void> {
   await store.delete(sessKey(await hashToken(token)));
+}
+
+/** 登入名單的一列：不含裝置細節 */
+export interface AccountRow {
+  actor: string;
+  email?: string;
+  name?: string;
+  kind: AccountKind;
+  studentId?: string;
+  grade?: string;
+  firstSeen: string;
+  lastSeen: string;
+  /** 還沒登出的裝置數 */
+  devices: number;
+}
+
+/** 超過一學年沒登入的帳號預設不列出（不刪除，使用者 2026-12-28） */
+export const ACCOUNT_HIDE_DAYS = 365;
+
+export async function listAccounts(store: Store, nowMs: number, all: boolean): Promise<{ accounts: AccountRow[]; hidden: number }> {
+  if (!store.list) return { accounts: [], hidden: 0 };
+  const rows = [...(await store.list<Account>('acct:')).values()].map(
+    (a): AccountRow => ({
+      actor: a.actor,
+      ...(a.email ? { email: a.email } : {}),
+      ...(a.name ? { name: a.name } : {}),
+      kind: a.kind,
+      ...(a.studentId ? { studentId: a.studentId } : {}),
+      ...(a.grade ? { grade: a.grade } : {}),
+      firstSeen: a.firstSeen,
+      lastSeen: a.lastSeen,
+      devices: a.devices.filter((d) => !d.signedOutAt).length,
+    }),
+  );
+  const cutoff = nowMs - ACCOUNT_HIDE_DAYS * DAY;
+  const shown = all ? rows : rows.filter((r) => Date.parse(r.lastSeen) >= cutoff);
+  shown.sort((x, y) => y.lastSeen.localeCompare(x.lastSeen));
+  return { accounts: shown, hidden: rows.length - shown.length };
+}
+
+const csvCell = (v: unknown) => {
+  const s = v === undefined || v === null ? '' : String(v);
+  // 開頭是 = + - @ 的儲存格，試算表會當成公式執行
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+export function accountsCsv(rows: AccountRow[]): string {
+  const head = ['姓名', 'email', '帳號類型', '學號', '年級', '第一次登入', '最近登入', '裝置數'];
+  const lines = rows.map((r) => [r.name, r.email, r.kind === 'organ' ? '機關帳號' : '學生', r.studentId, r.grade, r.firstSeen, r.lastSeen, r.devices].map(csvCell).join(','));
+  // 開頭加 BOM，Excel 才認得中文
+  return `\uFEFF${[head.join(','), ...lines].join('\r\n')}\r\n`;
 }

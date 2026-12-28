@@ -1,13 +1,17 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { generateKeyPair, signAction } from '@bqsu/core';
-import type { CouncilSettings, Sitting } from '@bqsu/core';
+import type { CouncilSettings, Policy, Sitting } from '@bqsu/core';
 import { handleCouncil } from '@bqsu/server/src/council';
 import type { CouncilDeps, LiveMessage } from '@bqsu/server/src/council';
 import { memoryStore as serverStore } from '@bqsu/server/src/memoryStore';
+import { accountsCsv, listAccounts } from '@bqsu/server/src/auth';
+import type { Account } from '@bqsu/server/src/auth';
+import { accountAccessOf, handleGov, rolesFor } from '@bqsu/server/src/gov';
+import { handleSite } from '@bqsu/server/src/site';
 import { App } from '../App';
 import { browserEnv, memoryStore } from '../auth';
-import type { AccountInfo, AuthApi, TabStore } from '../auth';
+import type { AuthApi, TabStore } from '../auth';
 import template from '../../../../templates/banqiao-2026-10.json';
 import '../styles.css';
 
@@ -19,22 +23,28 @@ import '../styles.css';
 
 const at = new Date().toISOString();
 const ACTOR = 'person:google:preview';
-const account: AccountInfo & { kind: 'student'; firstSeen: string; lastSeen: string; devices: [] } = {
-  actor: ACTOR,
-  name: '林秘書（預覽帳號）',
-  email: 'preview@example.edu.tw',
-  kind: 'student',
-  firstSeen: at,
-  lastSeen: at,
-  devices: [],
-};
+const DOMAIN = 'school.edu.tw';
+
+/** 預覽用的帳號：上方可以切換，看不同身分看到的畫面 */
+const PERSONAS: Array<{ id: string; label: string; account: Account }> = [
+  { id: 'designer', label: '系統設計者（可以發起啟用）', account: persona('person:google:designer', '系統設計者', `900001@${DOMAIN}`) },
+  { id: 'president', label: '王小明（填進名單當學生會會長）', account: persona('person:google:president', '王小明', `310001@${DOMAIN}`, '310001', '高三') },
+  { id: 'speaker', label: '陳柏宇（填進名單當議長）', account: persona('person:google:speaker', '陳柏宇', `310002@${DOMAIN}`, '310002', '高三') },
+  { id: 'member', label: '林秘書（議員名冊第 1 位）', account: persona(ACTOR, '林秘書', `410003@${DOMAIN}`, '410003', '高二') },
+];
+function persona(actor: string, name: string, email: string, studentId?: string, grade?: string): Account {
+  return { actor, name, email, kind: 'student', ...(studentId ? { studentId, grade } : {}), firstSeen: at, lastSeen: at, devices: [{ id: 'preview', label: 'Chrome · 預覽', firstSeen: at, lastSeen: at }] };
+}
+let account: Account = PERSONAS[0].account;
+const INITIATORS = [PERSONAS[0].account.email!];
 
 let deviceId = 'preview';
+const me = () => ({ account, device: { id: deviceId, label: 'Chrome · 預覽', firstSeen: at, lastSeen: at } });
 const sockets = new Set<FakeSocket>();
 let seq = 0;
 const deps: CouncilDeps = {
   store: serverStore(),
-  whoami: async () => ({ account, device: { id: deviceId, label: '預覽', firstSeen: at, lastSeen: at } }) as never,
+  whoami: async () => me() as never,
   can: async () => true,
   organs: async () => (template as { organs: Array<{ id: string; name: string }> }).organs.filter((o) => o.id === 'council').map((o) => ({ id: o.id, name: o.name })),
   now: () => Date.now(),
@@ -51,11 +61,43 @@ async function council(req: Request): Promise<Response> {
   return (await handleCouncil(req, path, deps)) ?? new Response('{"error":"找不到"}', { status: 404 });
 }
 
+// 治理紀錄、網站設定、登入名單：同一套伺服器程式在瀏覽器裡跑
+const govStore = serverStore();
+const authStore = serverStore();
+for (const p of PERSONAS) void authStore.put(`acct:${p.account.actor}`, p.account);
+const whoami = async (req: Request) => (req.headers.get('authorization') ? (me() as never) : null);
+
+async function server(req: Request, path: string): Promise<Response> {
+  if (req.method === 'POST') {
+    const body = (await req.clone().json().catch(() => ({}))) as { action?: { device?: string } };
+    if (body.action?.device) deviceId = body.action.device;
+  }
+  const now = Date.now();
+  if (path.startsWith('/api/gov')) {
+    const r = await handleGov(req, path, { store: govStore, whoami, initiators: INITIATORS, template: template as unknown as Policy, now: () => now });
+    if (r) return r;
+  }
+  if (path.startsWith('/api/site')) {
+    const r = await handleSite(req, path, { store: govStore, whoami, roles: (email) => rolesFor(govStore, email, now), initiators: INITIATORS, now: () => now });
+    if (r) return r;
+  }
+  if (path === '/api/auth/accounts' || path === '/api/auth/accounts.csv') {
+    const access = accountAccessOf(await rolesFor(govStore, account.email, now), account.email, INITIATORS);
+    const csv = path.endsWith('.csv');
+    if (csv ? !access.export : !access.view) return new Response(JSON.stringify({ error: '你沒有查看登入名單的權限' }), { status: 403 });
+    const list = await listAccounts(authStore, now, new URL(req.url).searchParams.get('all') === '1');
+    return csv ? new Response(accountsCsv(list.accounts), { headers: { 'content-type': 'text/csv; charset=utf-8' } }) : new Response(JSON.stringify({ ...list, canExport: access.export }));
+  }
+  return new Response('{"error":"找不到"}', { status: 404 });
+}
+
 // 網頁送出的 /api/council 請求交給瀏覽器裡的議事程式
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const req = new Request(input instanceof Request ? input : new URL(String(input), location.href), init);
-  if (new URL(req.url).pathname.startsWith('/api/council')) return council(req);
+  const path = new URL(req.url).pathname;
+  if (path.startsWith('/api/council')) return council(req);
+  if (path.startsWith('/api/gov') || path.startsWith('/api/site') || path.startsWith('/api/auth/accounts')) return server(req, path);
   return realFetch(input, init);
 };
 
@@ -95,8 +137,13 @@ const api: AuthApi = {
   setPrefs: async () => {},
 };
 
-const tabData = new Map<string, string>([['auth.shared', JSON.stringify({ token: 'preview', account })]]);
-const tab: TabStore = { get: (k) => tabData.get(k) ?? null, set: (k, v) => void tabData.set(k, v), delete: (k) => void tabData.delete(k) };
+/** 每個預覽帳號一份登入狀態與裝置金鑰 */
+function envFor(a: Account) {
+  const tabData = new Map<string, string>([['auth.shared', JSON.stringify({ token: 'preview', account: a })]]);
+  const tab: TabStore = { get: (k) => tabData.get(k) ?? null, set: (k, v) => void tabData.set(k, v), delete: (k) => void tabData.delete(k) };
+  return browserEnv(memoryStore(), tab, api);
+}
+const envs = new Map(PERSONAS.map((p) => [p.id, envFor(p.account)]));
 
 /** 範例資料：名冊、黨團、一場開會中的會議 */
 async function seed() {
@@ -159,20 +206,36 @@ async function seed() {
   await op('council.attend.set', { person: members[11].person, status: 'leave', proxy: members[1].person });
 }
 
-function Banner() {
+function Root() {
+  const [who, setWho] = useState(PERSONAS[0].id);
   return (
-    <div style={{ background: '#fff3bf', color: '#5c3c00', padding: '6px 12px', fontSize: 14, textAlign: 'center' }}>
-      預覽版：資料只存在這個分頁，重新整理就回到範例資料。登入的是假的預覽帳號（名冊第 1 位）。
-    </div>
+    <>
+      <div style={{ background: '#fff3bf', color: '#5c3c00', padding: '6px 12px', fontSize: 14, textAlign: 'center' }}>
+        預覽版：資料只存在這個分頁，重新整理就回到空白。現在的帳號{' '}
+        <select
+          value={who}
+          onChange={(e) => {
+            account = PERSONAS.find((p) => p.id === e.target.value)!.account;
+            setWho(e.target.value);
+          }}
+        >
+          {PERSONAS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label} {p.account.email}
+            </option>
+          ))}
+        </select>
+      </div>
+      <App key={who} env={envs.get(who)!} />
+    </>
   );
 }
 
 void seed().then(() => {
-  if (!location.pathname.startsWith('/council') && !location.pathname.startsWith('/vote') && !location.pathname.startsWith('/screen')) history.replaceState(null, '', '/council/council');
+  if (!['/council', '/vote', '/screen', '/admin'].some((p) => location.pathname.startsWith(p))) history.replaceState(null, '', '/admin/setup');
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <Banner />
-      <App env={browserEnv(memoryStore(), tab, api)} />
+      <Root />
     </StrictMode>,
   );
 });

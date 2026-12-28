@@ -28,6 +28,7 @@ export interface RouteDef {
 export const ROUTES: RouteDef[] = [
   { id: 'home', path: '', title: '首頁', nav: { label: '首頁', icon: 'home', hint: '待辦與各系統現況' }, audience: 'public' },
   { id: 'council', path: 'council', title: '議事', nav: { label: '議事', icon: 'council', hint: '議員名單、會議與表決' }, audience: 'public', feature: 'council' },
+  { id: 'admin', path: 'admin', title: '中央管理', nav: { label: '中央管理', icon: 'admin', hint: '系統狀態、啟用、登入名單、網站設定' }, audience: 'staff' },
   { id: 'account', path: 'account', title: '我的帳號', audience: 'member' },
   { id: 'vote', path: 'vote', title: '手機投票', audience: 'public', feature: 'council', chrome: 'bare' },
   { id: 'screen', path: 'screen', title: '投影畫面', audience: 'public', feature: 'council', chrome: 'bare' },

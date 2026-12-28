@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BANQIAO_STUDENT_FORMAT, deviceKeyNonce, generateKeyPair } from '@bqsu/core';
 import type { GoogleConfig, IdentityTrust } from '@bqsu/core';
 import { fakeGoogleIssuer } from '@bqsu/core/testing';
-import { MAX_DEVICES, authenticate, login, originOf, renameDevice, setPrefs, signOut, signOutAllDevices, signOutDevice } from './auth';
+import { MAX_DEVICES, accountsCsv, authenticate, listAccounts, login, originOf, renameDevice, setPrefs, signOut, signOutAllDevices, signOutDevice } from './auth';
 import type { LoginRules } from './auth';
 import { memoryStore } from './memoryStore';
 
@@ -159,5 +159,21 @@ describe('登入憑證', () => {
     expect(await setPrefs(store, 'person:google:1001', { nav: ['laws', 'home', 'laws', '<x>'] })).toEqual({ nav: ['laws', 'home'] });
     const r = await login(store, { idToken: await token(laptop), deviceId: laptop, deviceLabel: 'l' }, config, rules, trust, T0 + 1000);
     if (r.ok) expect(r.account.prefs).toEqual({ nav: ['laws', 'home'] });
+  });
+
+  it('登入名單：一學年沒登入的預設不列出（不刪除）；匯出的 CSV 擋掉公式', async () => {
+    const store = memoryStore();
+    await login(store, { idToken: await token(phone), deviceId: phone, deviceLabel: 'Safari · iPhone' }, config, rules, trust, T0);
+    await login(store, { idToken: await token(laptop, { sub: '1002', email: '410002@school.edu.tw', name: '=HYPERLINK("x")', exp: (T0 + 400 * 86_400_000) / 1000 }), deviceId: laptop, deviceLabel: 'Chrome' }, config, rules, trust, T0 + 400 * 86_400_000 - 7200_000);
+    const later = T0 + 400 * 86_400_000;
+    const shown = await listAccounts(store, later, false);
+    expect(shown.accounts.map((a) => a.email)).toEqual(['410002@school.edu.tw']);
+    expect(shown.hidden).toBe(1);
+    const all = await listAccounts(store, later, true);
+    expect(all.accounts).toHaveLength(2);
+    expect(all.accounts[1]).toMatchObject({ studentId: '310001', grade: '高三', devices: 1 });
+    const csv = accountsCsv(all.accounts);
+    expect(csv.startsWith('\uFEFF姓名,email')).toBe(true);
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
   });
 });

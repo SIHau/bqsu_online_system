@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { SITE_TITLE } from '../site';
 import { Icon } from './Icon';
 import { navItems } from './routes';
 import type { NavItem, RouteDef } from './routes';
@@ -21,7 +20,7 @@ export function Layout({ route, children }: { route: RouteDef | null; children: 
       <header className="platform">
         <div className="brand">
           <a href="/">
-            <strong>{SITE_TITLE}</strong>
+            <strong>{shell.title}</strong>
           </a>
         </div>
         <nav className="platform-nav" aria-label="平台">

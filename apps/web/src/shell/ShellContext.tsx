@@ -6,7 +6,8 @@ import { accessOf } from '../access/access';
 import { fetchRoles } from '../access/gov';
 import type { Access, RolesSummary } from '../access/access';
 import type { GoogleConfig } from '@bqsu/core';
-import { OPEN_FEATURES } from '../site';
+import { fetchSite, siteTitle } from '../site';
+import type { SiteInfo } from '../site';
 import { DEFAULT_MAIN_NAV } from './routes';
 
 /**
@@ -17,6 +18,12 @@ export interface Shell {
   auth?: AuthState;
   access: Access;
   open: readonly string[];
+  /** 網站標題：中央管理的網站設定，沒填時用部署設定的 */
+  title: string;
+  /** 網站設定與部署版本（問不到時沒有） */
+  site?: SiteInfo;
+  /** 重新讀網站設定（中央管理改過之後） */
+  reloadSite(): Promise<void>;
   /** 主選單順序：登入後自訂的，沒有就用預設 */
   mainNav: readonly string[];
   /** 存自訂的主選單（跟著帳號走） */
@@ -44,6 +51,8 @@ export function ShellProvider({ children, env: given, roles: givenRoles }: { chi
   const google = useMemo(() => deploymentGoogleConfig(), []);
   const [auth, setAuth] = useState<AuthState>();
   const [serverRoles, setServerRoles] = useState<RolesSummary>();
+  const [site, setSite] = useState<SiteInfo>();
+  const reloadSite = useCallback(async () => setSite(await fetchSite()), []);
   const roles = givenRoles ?? serverRoles;
 
   const refresh = useCallback(async () => {
@@ -56,6 +65,9 @@ export function ShellProvider({ children, env: given, roles: givenRoles }: { chi
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useEffect(() => {
+    void reloadSite();
+  }, [reloadSite]);
 
   const value = useMemo<Shell>(
     () => ({
@@ -63,7 +75,10 @@ export function ShellProvider({ children, env: given, roles: givenRoles }: { chi
       auth,
       // 職位由伺服器依治理紀錄算好；問不到時當作還沒啟用
       access: accessOf(auth?.account, roles),
-      open: OPEN_FEATURES,
+      open: site?.settings.open ?? [],
+      title: siteTitle(site),
+      site,
+      reloadSite,
       mainNav: auth?.account?.prefs?.nav?.length ? auth.account.prefs.nav : DEFAULT_MAIN_NAV,
       setMainNav: async (nav) => {
         if (!auth?.token) return;
@@ -79,9 +94,12 @@ export function ShellProvider({ children, env: given, roles: givenRoles }: { chi
         if (auth) await signOut(env, auth);
         await refresh();
       },
-      refresh,
+      refresh: async () => {
+        await refresh();
+        await reloadSite();
+      },
     }),
-    [auth, env, google, refresh, roles],
+    [auth, env, google, refresh, roles, site, reloadSite],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

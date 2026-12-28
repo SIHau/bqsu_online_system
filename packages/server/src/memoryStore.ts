@@ -7,6 +7,7 @@ export function memoryStore(): Store & { size(): number } {
     get: async <T>(k: string) => structuredClone(m.get(k)) as T | undefined,
     put: async (k, v) => void m.set(k, structuredClone(v)),
     delete: async (k) => m.delete(k),
+    list: async <T>(prefix: string) => new Map([...m].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, structuredClone(v) as T])),
     size: () => m.size,
   };
 }

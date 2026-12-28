@@ -83,6 +83,8 @@ export function myGov(s: GovState, me: Me, deps: Pick<GovDeps, 'initiators' | 'l
   const roles = rolesOf(s, email, nowMs);
   return {
     roles,
+    /** 部署設定指定、可以發起啟用的帳號（網站還沒啟用時也能改網站設定、看登入名單） */
+    setupAdmin: deps.initiators.includes(email),
     /** 名單上要我確認、我還沒確認 */
     toConfirm: s.status === 'pending' && awaiting(s).some((h) => h.email === email),
     can: {
@@ -173,6 +175,15 @@ export async function handleGov(req: Request, path: string, deps: GovDeps): Prom
 /** 給同一個 Worker 的其他模組：某個帳號的職位 */
 export async function rolesFor(store: Store, email: string | undefined, nowMs: number): Promise<Roles> {
   return rolesOf(await govState(store, nowMs), email, nowMs);
+}
+
+/** 登入名單：網站還沒啟用時只有部署設定指定、可以發起啟用的帳號；啟用後看職位權限（使用者 2026-12-28） */
+export function accountAccessOf(r: Roles, email: string | undefined, initiators: string[]): { view: boolean; export: boolean } {
+  if (!r.active) {
+    const ok = !!email && initiators.includes(normEmail(email));
+    return { view: ok, export: ok };
+  }
+  return { view: hasPower(r, 'doc.send') || hasPower(r, 'personnel.manage') || hasPower(r, 'office.manage'), export: hasPower(r, 'personnel.manage') };
 }
 
 export { hasPower };
