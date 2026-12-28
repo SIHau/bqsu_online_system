@@ -2,6 +2,8 @@ import { ADMIN_OFFICE, TESTER_OFFICE, activeOffices, officeLabel, officeOf, poli
 import type { Policy, Power } from './policy';
 import { PERSONNEL_RECORD_LABELS, PERSONNEL_RECORD_TYPES, applyPersonnel, caretakerAt, checkPersonnelOp, emptyPersonnel, holdsAt, personnelRight } from './personnel';
 import type { PersonnelRecordType, PersonnelState, Tenure } from './personnel';
+import { AMEND_RECORD_LABELS, AMEND_RECORD_TYPES, applyAmend, checkAmendOp, emptyAmend } from './amend';
+import type { AmendRecordType, AmendState } from './amend';
 
 /**
  * 治理紀錄（伺服器版）：啟用、首長確認、退回、停用、測試階段、登入設定。
@@ -12,7 +14,10 @@ import type { PersonnelRecordType, PersonnelState, Tenure } from './personnel';
  *
  * 名單上的人用學校 email 指定：首長不用先登入、也不用交身分碼，之後用那個帳號登入就對上。
  * 部署設定指定的人送出名單就直接生效，不用首長確認（使用者 2026-12-28 人事討論）；
- * 舊紀錄裡還在等確認的名單照當時的規則重算。任免（人事模組，personnel.ts）接在同一串紀錄上。
+ * 舊紀錄裡還在等確認的名單照當時的規則重算。任免（人事模組，personnel.ts）與職務更動（amend.ts）接在同一串紀錄上。
+ *
+ * 停用：測試階段內測試人員或任一位首長就可以；測試階段結束後，要 Policy.resetBy 列的職位（預設議長與學生會長）
+ * 的現任者都在 7 天內同意（使用者 2026-12-28）。
  */
 
 /** 啟用名單送出後，這麼久還沒全部確認就作廢（使用者 2026-12-28） */
@@ -21,11 +26,12 @@ const DAY = 86_400_000;
 
 export const SETUP_RECORD_TYPES = ['gov.setup.start', 'gov.setup.confirm', 'gov.setup.reject', 'gov.setup.reset', 'gov.testing.set', 'gov.login.adopt'] as const;
 export type SetupRecordType = (typeof SETUP_RECORD_TYPES)[number];
-export const GOV_RECORD_TYPES = [...SETUP_RECORD_TYPES, ...PERSONNEL_RECORD_TYPES] as const;
-export type GovRecordType = SetupRecordType | PersonnelRecordType;
+export const GOV_RECORD_TYPES = [...SETUP_RECORD_TYPES, ...PERSONNEL_RECORD_TYPES, ...AMEND_RECORD_TYPES] as const;
+export type GovRecordType = SetupRecordType | PersonnelRecordType | AmendRecordType;
 
 export const GOV_RECORD_LABELS: Record<GovRecordType, string> = {
   ...PERSONNEL_RECORD_LABELS,
+  ...AMEND_RECORD_LABELS,
   'gov.setup.start': '送出啟用名單',
   'gov.setup.confirm': '確認啟用名單',
   'gov.setup.reject': '退回啟用名單',
@@ -103,9 +109,34 @@ export interface GovState {
   history: SetupHistory[];
   /** 任期、等待中的任免（啟用生效後才有） */
   personnel: PersonnelState;
+  /** 職務更動（啟用生效後才有） */
+  amend: AmendState;
+  /** 測試階段結束後的停用：同意者各自同意，7 天內都同意才停用 */
+  resetVotes: ResetVote[];
 }
 
-export const emptyGov = (): GovState => ({ status: 'none', epoch: 0, holders: [], endorsers: [], confirmed: [], history: [], personnel: emptyPersonnel() });
+export interface ResetVote {
+  office: string;
+  email: string;
+  name?: string;
+  at: string;
+  reason?: string;
+}
+
+/** 停用的同意要在這麼多天內湊齊 */
+export const RESET_VOTE_DAYS = 7;
+
+export const emptyGov = (): GovState => ({
+  status: 'none',
+  epoch: 0,
+  holders: [],
+  endorsers: [],
+  confirmed: [],
+  history: [],
+  personnel: emptyPersonnel(),
+  amend: emptyAmend(),
+  resetVotes: [],
+});
 
 export const normEmail = (s: unknown) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -148,7 +179,7 @@ function activate(s: GovState, at: string): GovState {
     ...(h.name ? { name: h.name } : {}),
     ...(h.until ? { until: h.until } : {}),
   }));
-  return { ...s, status: 'active', activeAt: at, personnel: { ...emptyPersonnel(), tenures } };
+  return { ...s, status: 'active', activeAt: at, personnel: { ...emptyPersonnel(), tenures }, amend: emptyAmend(), resetVotes: [] };
 }
 
 /** 從紀錄重算狀態（紀錄已經由 checkGovOp 檢查過，這裡只照順序套用） */
@@ -174,6 +205,10 @@ function applyRecord(s: GovState, r: GovRecord): GovState {
           ? personnelRight(s.policy!, rolesOf(s, r.email, t), office.dismissBy ?? [])
           : null;
     return { ...s, personnel: applyPersonnel(s.policy!, s.personnel, r as never, right) };
+  }
+  if ((AMEND_RECORD_TYPES as readonly string[]).includes(r.type)) {
+    const out = applyAmend(s.policy!, s.amend, s.personnel, r as never, rolesOf(s, r.email, Date.parse(r.at)));
+    return { ...s, ...out };
   }
   switch (r.type as SetupRecordType) {
     case 'gov.setup.start': {
@@ -205,8 +240,20 @@ function applyRecord(s: GovState, r: GovRecord): GovState {
     }
     case 'gov.setup.reject':
       return archive(s, 'rejected', r.at, by, String(r.body.reason ?? ''));
-    case 'gov.setup.reset':
-      return archive(s, 'reset', r.at, by, typeof r.body.reason === 'string' ? r.body.reason : undefined);
+    case 'gov.setup.reset': {
+      const reason = typeof r.body.reason === 'string' && r.body.reason.trim() ? r.body.reason.trim() : undefined;
+      const t = Date.parse(r.at);
+      if (s.status !== 'active' || testingActive(s, t)) return archive(s, 'reset', r.at, by, reason);
+      // 測試階段結束後：記下同意，湊齊才停用
+      const mine = resetOfficesOf(s, rolesOf(s, r.email, t));
+      const votes = [
+        ...liveVotes(s, t).filter((v) => !(v.email === r.email && mine.includes(v.office))),
+        ...mine.map((office) => ({ office, email: r.email!, ...(r.name ? { name: r.name } : {}), at: r.at, ...(reason ? { reason } : {}) })),
+      ];
+      const need = s.policy!.resetBy ?? [];
+      if (need.length && need.every((o) => votes.some((v) => v.office === o))) return archive(s, 'reset', r.at, by, reason);
+      return { ...s, resetVotes: votes };
+    }
     case 'gov.testing.set':
       return { ...s, policy: { ...s.policy!, testing: { until: String(r.body.until) } } };
     case 'gov.login.adopt':
@@ -272,6 +319,12 @@ export function rolesOf(s: GovState, email: string | undefined, nowMs: number): 
 /** 有沒有某項權限；organ 限定以哪個機關的名義。測試人員、管理員有所有權限；看守時只算看守權限 */
 export const hasPower = (r: Roles, power: Power, organ?: string) => r.tester || r.admin || r.offices.some((o) => (!organ || o.organ === organ) && o.powers.includes(power));
 
+/** 我現任（不是看守）的停用同意者職位 */
+const resetOfficesOf = (s: GovState, r: Roles) => r.offices.filter((o) => !o.caretaker && (s.policy?.resetBy ?? []).includes(o.office)).map((o) => o.office);
+
+/** 還沒過期的停用同意 */
+export const liveVotes = (s: GovState, nowMs: number) => s.resetVotes.filter((v) => Date.parse(v.at) > nowMs - RESET_VOTE_DAYS * DAY);
+
 /** 現任（不是看守的）機關首長 */
 const isHead = (s: GovState, r: Roles) => r.offices.some((o) => !o.caretaker && !!officeOf(s.policy!, o.office)?.head);
 
@@ -293,6 +346,10 @@ export function checkGovOp(s: GovState, type: GovRecordType, body: Record<string
   if ((PERSONNEL_RECORD_TYPES as readonly string[]).includes(type)) {
     if (s.status !== 'active' || !s.policy) return '網站還沒有啟用';
     return checkPersonnelOp(type as PersonnelRecordType, body, { policy: s.policy, state: s.personnel, roles, email, nowMs: ctx.nowMs });
+  }
+  if ((AMEND_RECORD_TYPES as readonly string[]).includes(type)) {
+    if (s.status !== 'active' || !s.policy) return '網站還沒有啟用';
+    return checkAmendOp(type as AmendRecordType, body, { policy: s.policy, amend: s.amend, roles, email, nowMs: ctx.nowMs });
   }
   switch (type as SetupRecordType) {
     case 'gov.setup.start': {
@@ -321,8 +378,15 @@ export function checkGovOp(s: GovState, type: GovRecordType, body: Record<string
       if (s.status === 'none') return '網站還沒有啟用';
       if (body.epoch !== s.epoch) return '這份啟用名單已經換過，請重新整理';
       if (s.status === 'pending') return s.initiator?.email === email ? null : '帳本還沒生效時，只有發起的人可以停用';
-      if (!testingActive(s, ctx.nowMs)) return '測試階段已經結束，不能停用';
-      return roles.tester || isHead(s, roles) ? null : '只有測試人員或機關首長可以停用';
+      if (body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > 500)) return '理由最多 500 字';
+      if (testingActive(s, ctx.nowMs)) return roles.tester || isHead(s, roles) ? null : '只有測試人員或機關首長可以停用';
+      const need = s.policy?.resetBy ?? [];
+      if (!need.length) return '測試階段已經結束，職務設定沒有指定誰可以停用';
+      const mine = resetOfficesOf(s, roles);
+      const names = need.map((o) => officeLabel(s.policy!, o)).join('、');
+      if (!mine.length) return `測試階段結束後，停用要${names}都同意`;
+      if (mine.every((o) => liveVotes(s, ctx.nowMs).some((v) => v.office === o && v.email === email))) return '你已經同意停用了，等其他人同意';
+      return null;
     }
     case 'gov.testing.set': {
       if (s.status !== 'active') return '網站還沒有啟用';

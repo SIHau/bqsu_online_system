@@ -68,6 +68,19 @@ export const ENDORSE_KINDS = ['personnel', 'office'] as const;
 export type EndorseKind = (typeof ENDORSE_KINDS)[number];
 export const ENDORSE_LABELS: Record<EndorseKind, string> = { personnel: '任免', office: '職務更動' };
 
+/**
+ * 用途標記：其他模組問「這個角色現在是誰」時用的標記，以機關為範圍（例：學生議會的「主席」是議長）。
+ * 議事、選舉不再寫死職位代碼（council/speaker），改成問「學生議會裡標了主席的職位」。
+ */
+export const OFFICE_TAGS = ['member', 'chair', 'vice-chair', 'secretary'] as const;
+export type OfficeTag = (typeof OFFICE_TAGS)[number];
+export const OFFICE_TAG_LABELS: Record<OfficeTag, string> = {
+  member: '成員（例：議員、委員）',
+  chair: '主席（例：議長、會長、主任委員）',
+  'vice-chair': '副主席',
+  secretary: '秘書長',
+};
+
 export interface Organ {
   /** 例：council */
   id: string;
@@ -113,6 +126,8 @@ export interface Office {
    * 誰用這個帳號登入誰就擔任；可以不是學校網域的帳號。
    */
   account?: string;
+  /** 用途標記（見 OFFICE_TAGS） */
+  tags?: OfficeTag[];
 }
 
 export interface Policy {
@@ -130,6 +145,8 @@ export interface Policy {
   identity?: { google?: GoogleConfig };
   /** 測試階段：until 之前，測試人員擁有所有職位的權限；之後測試人員自動失去權限 */
   testing?: { until: string };
+  /** 測試階段結束後，停用要這些職位的現任者都同意（使用者 2026-12-28：議長與學生會長，可以自訂）；沒設定就不能停用 */
+  resetBy?: string[];
 }
 
 /** 機關帳號的 email：一律小寫 */
@@ -166,12 +183,18 @@ export function policyProblems(p: Policy): string[] {
     for (const pw of [...o.powers, ...(o.caretakerPowers ?? [])])
       if (!(POWERS as readonly string[]).includes(pw)) problems.push(`${o.name}：未知的權限 ${pw}`);
     for (const k of o.endorse ?? []) if (!(ENDORSE_KINDS as readonly string[]).includes(k)) problems.push(`${o.name}：未知的背書項目 ${k}`);
+    for (const t of o.tags ?? []) if (!(OFFICE_TAGS as readonly string[]).includes(t)) problems.push(`${o.name}：未知的用途標記 ${t}`);
     if (o.tester && !p.testing) problems.push(`${o.name}：只有設定了測試階段的 Policy 才能有測試人員`);
     if (o.account !== undefined) {
       if (!isAccountEmail(o.account)) problems.push(`${o.name}：機關帳號的 email 格式不正確`);
       if (o.head || o.tester) problems.push(`${o.name}：機關帳號不能是首長或測試人員`);
       if (p.offices.some((x) => x !== o && !x.abolished && x.account === o.account)) problems.push(`${o.name}：機關帳號 ${o.account} 重複`);
     }
+  }
+  for (const id of p.resetBy ?? []) {
+    const o = (p.offices ?? []).find((x) => x.id === id);
+    if (!o) problems.push(`停用的同意者引用了不存在的職位 ${id}`);
+    else if (o.account || o.tester) problems.push(`${o.name}：機關帳號與測試人員不能當停用的同意者`);
   }
   if (p.testing && Number.isNaN(Date.parse(p.testing.until))) problems.push('測試階段的結束時間格式不正確');
   return problems;
@@ -283,3 +306,6 @@ export function withAdmin(p: Policy): Policy {
 
 /** 現行（沒有裁撤）的職位 */
 export const activeOffices = (p: Policy) => p.offices.filter((o) => !o.abolished);
+
+/** 某個機關裡標了這個用途的現行職位 */
+export const officesTagged = (p: Policy, organ: string, tag: OfficeTag) => activeOffices(p).filter((o) => o.organ === organ && o.tags?.includes(tag));

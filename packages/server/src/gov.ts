@@ -1,5 +1,5 @@
-import { GOV_RECORD_TYPES, activeOffices, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
-import type { GovRecord, GovRecordType, GovState, LoginConfig, Pending, Policy, Roles, SetupHolder, SignedAction, Tenure } from '@bqsu/core';
+import { GOV_RECORD_TYPES, activeOffices, amendRight, amendSignable, liveVotes, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
+import type { AmendPending, GovRecord, GovRecordType, GovState, LoginConfig, Pending, Policy, Roles, SetupHolder, SignedAction, Tenure } from '@bqsu/core';
 import type { Store } from './auth';
 import type { Me } from './council';
 import { json } from './http';
@@ -7,7 +7,7 @@ import { checkAction, logEntry } from './log';
 import type { LogEntry } from './log';
 
 /**
- * 治理紀錄 API（/api/gov/*）：啟用、停用、測試階段、登入設定，以及人事的任命、同意、辭職、免職、背書。
+ * 治理紀錄 API（/api/gov/*）：啟用、停用、測試階段、登入設定，人事的任命、同意、辭職、免職、背書，以及職務更動。
  * 能不能做只看登入的帳號（checkGovOp）；每筆另附裝置簽章，連同帳號、裝置、時間存在紀錄旁邊當證據。
  * 紀錄只增不減：停用也是一筆紀錄，舊的都還在（封存）。
  */
@@ -64,6 +64,9 @@ const pendingView = (p: Pending, withEmail: boolean) => {
   return { ...rest, by: { name: by.name, ...(withEmail && by.email ? { email: by.email } : {}) }, ...(withEmail ? { email } : {}) };
 };
 
+const who = (p: { name?: string; email?: string }, withEmail: boolean) => ({ name: p.name, ...(withEmail && p.email ? { email: p.email } : {}) });
+const amendView = (p: AmendPending, withEmail: boolean) => ({ ...p, by: who(p.by, withEmail), signed: p.signed.map((x) => ({ ...x, by: who(x.by, withEmail) })) });
+
 export function publicGov(s: GovState, withEmail: boolean, nowMs: number) {
   return {
     status: s.status,
@@ -86,6 +89,13 @@ export function publicGov(s: GovState, withEmail: boolean, nowMs: number) {
       pending: s.personnel.pending.map((p) => pendingView(p, withEmail)),
       closed: s.personnel.closed.map((c) => ({ ...c, by: { name: c.by.name } })),
     },
+    amend: {
+      pending: s.amend.pending && amendView(s.amend.pending, withEmail),
+      done: s.amend.done.map((d) => ({ ...d, by: who(d.by, withEmail) })),
+      closed: s.amend.closed.map((c) => ({ ...c, by: who(c.by, withEmail) })),
+    },
+    /** 測試階段結束後的停用：已經同意的人（7 天內） */
+    resetVotes: liveVotes(s, nowMs).map((v) => ({ office: v.office, at: v.at, ...(v.name ? { name: v.name } : {}), ...(v.reason ? { reason: v.reason } : {}) })),
   };
 }
 
@@ -115,6 +125,18 @@ function myPersonnel(s: GovState, roles: Roles, email: string, nowMs: number) {
   };
 }
 
+/** 畫面用：我能不能做職務更動、要不要背書，能不能背書或撤回等待中的那筆 */
+function myAmend(s: GovState, roles: Roles, email: string) {
+  if (s.status !== 'active' || !s.policy) return null;
+  const right = amendRight(s.policy, roles);
+  const p = s.amend.pending;
+  return {
+    edit: right ? { endorse: right.endorse } : null,
+    countersign: !!p && amendSignable(s.policy, p, roles).length > 0,
+    withdraw: !!p && (p.by.email === email || !!right),
+  };
+}
+
 /** 我在治理紀錄裡的身分，以及畫面上每個按鈕能不能按（伺服器收到時會再檢查一次） */
 export function myGov(s: GovState, me: Me, deps: Pick<GovDeps, 'initiators' | 'login'>, nowMs: number) {
   const who = { actor: me.account.actor, email: me.account.email, name: me.account.name };
@@ -139,6 +161,7 @@ export function myGov(s: GovState, me: Me, deps: Pick<GovDeps, 'initiators' | 'l
     },
     loginMismatch: loginMismatch(s, deps.login),
     personnel: myPersonnel(s, roles, email, nowMs),
+    amend: myAmend(s, roles, email),
   };
 }
 

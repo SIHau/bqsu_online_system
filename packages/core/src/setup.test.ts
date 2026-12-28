@@ -146,7 +146,7 @@ describe('停用（封存）', () => {
   it('生效後只有測試階段內的測試人員或首長可以停用；紀錄都還在', () => {
     const r = activeWith(testing(30), [...heads, holder(TESTER_OFFICE, tester)]);
     expect(fails(r, 'gov.setup.reset', { epoch: 1 }, student)).toBe('只有測試人員或機關首長可以停用');
-    expect(fails(r, 'gov.setup.reset', { epoch: 1 }, tester, T0 + 31 * DAY)).toBe('測試階段已經結束，不能停用');
+    expect(fails(r, 'gov.setup.reset', { epoch: 1 }, tester, T0 + 31 * DAY)).toBe('測試階段結束後，停用要學生議會議長、學生會會長都同意');
     const r2 = act(r, 'gov.setup.reset', { epoch: 1, reason: '重新設定' }, tester);
     const s = deriveGov(r2, T0);
     expect(s.status).toBe('none');
@@ -154,9 +154,10 @@ describe('停用（封存）', () => {
     expect(r2.length).toBe(r.length + 1);
   });
 
-  it('沒有測試階段的網站生效後不能停用', () => {
+  it('沒有測試階段的網站生效後，停用要議長與學生會長都同意（詳見 amend.test.ts）', () => {
     const r = activeWith(base, heads);
-    expect(fails(r, 'gov.setup.reset', { epoch: 1 }, president)).toBe('測試階段已經結束，不能停用');
+    expect(fails(r, 'gov.setup.reset', { epoch: 1 }, convener)).toBe('測試階段結束後，停用要學生議會議長、學生會會長都同意');
+    expect(deriveGov(act(r, 'gov.setup.reset', { epoch: 1 }, president), T0).status).toBe('active');
   });
 });
 

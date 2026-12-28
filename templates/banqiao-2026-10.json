@@ -60,7 +60,10 @@
         "tribunal/convener"
       ],
       "termRequired": true,
-      "basis": "組織章程第十三條、第十六條、第二十六條（選委會公告當選）；第五十八條（彈劾解職）"
+      "basis": "組織章程第十三條、第十六條、第二十六條（選委會公告當選）；第五十八條（彈劾解職）",
+      "tags": [
+        "chair"
+      ]
     },
     {
       "id": "student-union/vice-president",
@@ -82,7 +85,10 @@
         "tribunal/convener"
       ],
       "termRequired": true,
-      "basis": "組織章程第二十四條、第二十六條（與會長同選，選委會公告當選）；缺位補選經議會同意的程序尚未納入"
+      "basis": "組織章程第二十四條、第二十六條（與會長同選，選委會公告當選）；缺位補選經議會同意的程序尚未納入",
+      "tags": [
+        "vice-chair"
+      ]
     },
     {
       "id": "student-union/clerk",
@@ -130,7 +136,10 @@
         "tribunal/convener"
       ],
       "termRequired": true,
-      "basis": "組織章程第三十五條、學生議會組織法第七條（議員互選，任期一學期；由主持或秘書長宣告互選結果）"
+      "basis": "組織章程第三十五條、學生議會組織法第七條（議員互選，任期一學期；由主持或秘書長宣告互選結果）",
+      "tags": [
+        "chair"
+      ]
     },
     {
       "id": "council/deputy-speaker",
@@ -157,7 +166,10 @@
         "tribunal/convener"
       ],
       "termRequired": true,
-      "basis": "學生議會組織法第八條（議長提名，經大會同意後任命）"
+      "basis": "學生議會組織法第八條（議長提名，經大會同意後任命）",
+      "tags": [
+        "vice-chair"
+      ]
     },
     {
       "id": "council/secretary-general",
@@ -188,7 +200,10 @@
         "council/speaker",
         "tribunal/convener"
       ],
-      "basis": "學生議會處務規程（議長遴選報告大會，經大會同意後任命）"
+      "basis": "學生議會處務規程（議長遴選報告大會，經大會同意後任命）",
+      "tags": [
+        "secretary"
+      ]
     },
     {
       "id": "council/clerk",
@@ -226,7 +241,10 @@
         "tribunal/convener"
       ],
       "termRequired": true,
-      "basis": "組織章程第三十七條、學生議員選舉條例（選委會公告當選）"
+      "basis": "組織章程第三十七條、學生議員選舉條例（選委會公告當選）",
+      "tags": [
+        "member"
+      ]
     },
     {
       "id": "tribunal/member",
@@ -245,7 +263,10 @@
       ],
       "consentLabel": "學生議會同意",
       "termRequired": true,
-      "basis": "組織章程第五十條（會長提名五位，經學生議會同意任命，任期一學年）"
+      "basis": "組織章程第五十條（會長提名五位，經學生議會同意任命，任期一學年）",
+      "tags": [
+        "member"
+      ]
     },
     {
       "id": "tribunal/convener",
@@ -266,7 +287,10 @@
         "tribunal/member"
       ],
       "termRequired": true,
-      "basis": "學生評議委員會組織法（召集委員綜理會務，由評議委員互推；由評議委員宣告結果）"
+      "basis": "學生評議委員會組織法（召集委員綜理會務，由評議委員互推；由評議委員宣告結果）",
+      "tags": [
+        "chair"
+      ]
     },
     {
       "id": "tribunal/secretary-general",
@@ -288,7 +312,10 @@
       "dismissBy": [
         "tribunal/convener"
       ],
-      "basis": "學生評議委員會組織法（秘書長承召委之命處理會務）"
+      "basis": "學生評議委員會組織法（秘書長承召委之命處理會務）",
+      "tags": [
+        "secretary"
+      ]
     },
     {
       "id": "election-commission/chair",
@@ -317,7 +344,10 @@
         "tribunal/convener"
       ],
       "termRequired": true,
-      "basis": "學生選舉委員會組織法（會長提名時指定主任委員，經學生議會同意後任命，任期一年）"
+      "basis": "學生選舉委員會組織法（會長提名時指定主任委員，經學生議會同意後任命，任期一年）",
+      "tags": [
+        "chair"
+      ]
     },
     {
       "id": "election-commission/vice-chair",
@@ -344,7 +374,10 @@
         "tribunal/convener"
       ],
       "termRequired": true,
-      "basis": "學生選舉委員會組織法"
+      "basis": "學生選舉委員會組織法",
+      "tags": [
+        "vice-chair"
+      ]
     },
     {
       "id": "election-commission/member",
@@ -366,7 +399,14 @@
         "tribunal/convener"
       ],
       "termRequired": true,
-      "basis": "學生選舉委員會組織法（委員五至九人）"
+      "basis": "學生選舉委員會組織法（委員五至九人）",
+      "tags": [
+        "member"
+      ]
     }
+  ],
+  "resetBy": [
+    "council/speaker",
+    "student-union/president"
   ]
 }

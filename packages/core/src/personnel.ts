@@ -1,5 +1,5 @@
 import { officeLabel, officeOf } from './policy';
-import type { EndorseKind, Office, Policy } from './policy';
+import type { EndorseKind, Office, Policy, Power } from './policy';
 
 /**
  * 人事：任命、議會同意、辭職、免職、首長背書（使用者 2026-12-28 決定，見人事討論文件）。
@@ -90,7 +90,8 @@ export interface Pending {
 /** 人事紀錄的結果：沒有生效就結束的提名、免職 */
 export interface PendingOutcome {
   n: number;
-  outcome: 'denied' | 'withdrawn' | 'rejected';
+  /** abolished：職位在等待中被裁撤 */
+  outcome: 'denied' | 'withdrawn' | 'rejected' | 'abolished';
   at: string;
   by: PersonRef;
   reason?: string;
@@ -168,12 +169,18 @@ const serving = (policy: Policy, r: RoleView) =>
  * - 擔任規定的職位：可以；憑的每個職位都設定了「任免要首長背書」時要背書。
  * - 不是規定的人，但有「管理任免」權限：代為登錄（proxy）。
  */
-export function personnelRight(policy: Policy, r: RoleView, offices: string[], kind: EndorseKind = 'personnel'): { proxy: boolean; endorse: boolean } | null {
+export function personnelRight(
+  policy: Policy,
+  r: RoleView,
+  offices: string[],
+  kind: EndorseKind = 'personnel',
+  power: Power = 'personnel.manage',
+): { proxy: boolean; endorse: boolean } | null {
   if (r.tester) return { proxy: !r.offices.some((o) => offices.includes(o.office)), endorse: false };
   const mine = serving(policy, r);
   const lawful = mine.filter((o) => offices.includes(o.id));
   if (lawful.length) return { proxy: false, endorse: lawful.every((o) => o.endorse?.includes(kind)) };
-  const managers = mine.filter((o) => o.powers.includes('personnel.manage'));
+  const managers = mine.filter((o) => o.powers.includes(power));
   if (managers.length) return { proxy: true, endorse: managers.every((o) => o.endorse?.includes(kind)) };
   return null;
 }
