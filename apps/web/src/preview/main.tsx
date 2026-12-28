@@ -7,7 +7,7 @@ import type { CouncilDeps, LiveMessage } from '@bqsu/server/src/council';
 import { memoryStore as serverStore } from '@bqsu/server/src/memoryStore';
 import { accountsCsv, listAccounts } from '@bqsu/server/src/auth';
 import type { Account } from '@bqsu/server/src/auth';
-import { accountAccessOf, handleGov, recordRoster, rolesFor } from '@bqsu/server/src/gov';
+import { accountAccessOf, appointedFor, handleGov, recordRoster, rolesFor } from '@bqsu/server/src/gov';
 import { handleSite } from '@bqsu/server/src/site';
 import { dumpStore, handleBackup, replaceStore } from '@bqsu/server/src/backup';
 import { App } from '../App';
@@ -54,6 +54,7 @@ const deps: CouncilDeps = {
   newId: () => `p${Date.now().toString(36)}${++seq}`,
   notify: (_organ, msg: LiveMessage) => sockets.forEach((s) => s.push(msg)),
   // 名冊帶進人事：和正式網站一樣，名冊上的人擔任學生議員
+  personnelMembers: (organ) => appointedFor(govStore, organ, Date.now()),
   syncRoster: (m, organ, members, entry) => recordRoster(govStore, m as never, { organ, members }, entry, { initiators: INITIATORS }, Date.now()),
 };
 
@@ -257,6 +258,7 @@ async function seedGov() {
   await gov('president', 'gov.appoint', { office: 'student-union/clerk', email: `410021@${DOMAIN}`, name: '周文書', basis: '學生會令第 1 號' });
   await gov('speaker', 'gov.appoint', { office: 'council/secretary-general', email: email('member'), name: '林秘書' });
   await gov('admin', 'gov.appoint', { office: 'council/clerk', email: `410022@${DOMAIN}`, name: '吳承辦' });
+  await gov('designer', 'gov.appoint', { office: 'council/member', email: `510023@${DOMAIN}`, name: '鄭補選', basis: '補選當選', until: new Date(Date.now() + 200 * 86_400_000).toISOString() });
   // 議長的任期快到了：看守的樣子要等屆滿後才看得到
   account = prev;
 }

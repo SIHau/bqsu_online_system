@@ -502,3 +502,12 @@ export function canSetName(policy: Policy, s: PersonnelState, r: RoleView, email
   const organs = new Set(mine.filter((x) => holdsAt(x, nowMs)).map((x) => officeOf(policy, x.office)?.organ).filter((o): o is string => !!o));
   return [...organs].some((o) => canCountersign(policy, r, o));
 }
+
+/** 人事任命、現在在任（含看守）的這個機關「成員」職位的人（不含議事名冊帶進來的）：議事名冊用 */
+export function appointedMembers(policy: Policy, s: PersonnelState, organ: string, nowMs: number): Array<{ email: string; name?: string }> {
+  const office = rosterOffice(policy, organ);
+  if (!office) return [];
+  const out = new Map<string, { email: string; name?: string }>();
+  for (const x of s.tenures) if (x.office === office.id && holdsAt(x, nowMs)) out.set(x.email, { email: x.email, ...(displayName(s, x) ? { name: displayName(s, x) } : {}) });
+  return [...out.values()];
+}

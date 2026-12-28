@@ -5,7 +5,7 @@ import { handleAuth, json } from './http';
 import { handleCouncil } from './council';
 import type { LiveMessage, Me } from './council';
 import type { LogEntry } from './log';
-import { accountAccessOf, govState, handleGov, recordRoster, rolesFor } from './gov';
+import { accountAccessOf, appointedFor, govState, handleGov, recordRoster, rolesFor } from './gov';
 import { handleSite, readSite } from './site';
 import { dumpStore, handleBackup, replaceStore } from './backup';
 import template from '../../../templates/banqiao-2026-10.json';
@@ -136,6 +136,7 @@ export class GovStore extends DurableObject<Env> {
       const problem = await recordRoster(store, b.me, { organ: b.organ, members: b.members }, b.entry, { initiators: setupAdmins(this.env), login: loginConfig(this.env) }, Date.now());
       return json({ problem });
     }
+    if (url.pathname === '/internal/members') return json({ members: await appointedFor(store, url.searchParams.get('organ') ?? '', Date.now()) });
     if (url.pathname === '/internal/roles') return json(await rolesFor(store, url.searchParams.get('email') ?? undefined, Date.now()));
     if (url.pathname === '/internal/login-rules') {
       const s = await govState(store, Date.now());
@@ -228,6 +229,11 @@ export class CouncilStore extends DurableObject<Env> {
       now: () => Date.now(),
       newId: () => crypto.randomUUID().replace(/-/g, '').slice(0, 16),
       notify: (organ, msg) => this.notify(organ, msg),
+      // 人事任命的議員自動加進名冊（使用者 2026-12-28）
+      personnelMembers: async (organ) => {
+        const r = await gov(this.env).fetch(new Request(`https://gov/internal/members?organ=${encodeURIComponent(organ)}`));
+        return r.ok ? ((await r.json()) as { members: Array<{ email: string; name?: string }> | null }).members : null;
+      },
       // 名冊帶進人事：名冊上的人擔任學生議員（使用者 2026-12-28）
       syncRoster: async (me, organ, members, entry) => {
         const r = await gov(this.env).fetch(new Request('https://gov/internal/roster', { method: 'POST', body: JSON.stringify({ me, organ, members, entry }) }));

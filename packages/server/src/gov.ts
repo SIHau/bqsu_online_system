@@ -1,4 +1,4 @@
-import { GOV_RECORD_TYPES, activeOffices, amendRight, amendSignable, canSetName, displayName, liveVotes, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
+import { GOV_RECORD_TYPES, activeOffices, amendRight, appointedMembers, amendSignable, canSetName, displayName, liveVotes, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
 import type { AmendPending, GovRecord, GovRecordType, GovState, LoginConfig, Pending, Policy, Roles, SetupHolder, SignedAction, Tenure } from '@bqsu/core';
 import type { Store } from './auth';
 import type { Me } from './council';
@@ -295,6 +295,14 @@ export async function recordRoster(store: Store, me: Me, body: { organ: string; 
   if (entry) await store.put(K.entry(n), entry);
   await store.put(K.count, n);
   return null;
+}
+
+/** 給議事模組：人事任命的議員（網站還沒啟用時 null） */
+export async function appointedFor(store: Store, organ: string, nowMs: number): Promise<Array<{ email: string; name?: string }> | null> {
+  const s = await govState(store, nowMs);
+  if (s.status !== 'active' || !s.policy) return null;
+  const google = (await store.get<Record<string, string>>(K.googleNames)) ?? {};
+  return appointedMembers(s.policy, s.personnel, organ, nowMs).map((m) => (m.name || !google[m.email] ? m : { ...m, name: google[m.email] }));
 }
 
 /** 給同一個 Worker 的其他模組：某個帳號的職位 */
