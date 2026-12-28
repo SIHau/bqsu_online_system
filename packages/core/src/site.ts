@@ -8,7 +8,10 @@ import type { StudentFormat } from './student';
  */
 
 /** 要等「開放功能」打開的系統。之後搬過來的系統各加一筆 */
-export const FEATURES: ReadonlyArray<{ id: string; label: string; hint: string }> = [{ id: 'council', label: '議事', hint: '議員名單、會議、手機投票與投影畫面' }];
+export const FEATURES: ReadonlyArray<{ id: string; label: string; hint: string }> = [
+  { id: 'people', label: '人事', hint: '名冊、任免、機關與職位、人事紀錄' },
+  { id: 'council', label: '議事', hint: '議員名單、會議、手機投票與投影畫面' },
+];
 
 export const DEFAULT_SITE_TITLE = '板橋高中學聯會數位系統';
 

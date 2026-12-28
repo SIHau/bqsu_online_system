@@ -128,6 +128,8 @@ export interface Office {
   account?: string;
   /** 用途標記（見 OFFICE_TAGS） */
   tags?: OfficeTag[];
+  /** 名冊公開：沒登入也看得到現任者的名字（使用者 2026-12-28：名冊預設要登入，選擇性公開部分職位） */
+  public?: boolean;
 }
 
 export interface Policy {

@@ -1,6 +1,6 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { generateKeyPair, signAction } from '@bqsu/core';
+import { generateKeyPair, signAction, withAdmin, withTesting } from '@bqsu/core';
 import type { CouncilSettings, Policy, Sitting } from '@bqsu/core';
 import { handleCouncil } from '@bqsu/server/src/council';
 import type { CouncilDeps, LiveMessage } from '@bqsu/server/src/council';
@@ -31,12 +31,14 @@ const PERSONAS: Array<{ id: string; label: string; account: Account }> = [
   { id: 'designer', label: '系統設計者（可以發起啟用）', account: persona('person:google:designer', '系統設計者', `900001@${DOMAIN}`) },
   { id: 'president', label: '王小明（填進名單當學生會會長）', account: persona('person:google:president', '王小明', `310001@${DOMAIN}`, '310001', '高三') },
   { id: 'speaker', label: '陳柏宇（填進名單當議長）', account: persona('person:google:speaker', '陳柏宇', `310002@${DOMAIN}`, '310002', '高三') },
-  { id: 'member', label: '林秘書（議員名冊第 1 位）', account: persona(ACTOR, '林秘書', `410003@${DOMAIN}`, '410003', '高二') },
+  { id: 'member', label: '林秘書（議員名冊第 1 位；被提名為議會秘書長）', account: persona(ACTOR, '林秘書', `410003@${DOMAIN}`, '410003', '高二') },
+  { id: 'admin', label: '張管理（管理員）', account: persona('person:google:admin', '張管理', `310006@${DOMAIN}`, '310006', '高三') },
+  { id: 'student', label: '李同學（沒有職位）', account: persona('person:google:student', '李同學', `510009@${DOMAIN}`, '510009', '高一') },
 ];
 function persona(actor: string, name: string, email: string, studentId?: string, grade?: string): Account {
   return { actor, name, email, kind: 'student', ...(studentId ? { studentId, grade } : {}), firstSeen: at, lastSeen: at, devices: [{ id: 'preview', label: 'Chrome · 預覽', firstSeen: at, lastSeen: at }] };
 }
-let account: Account = PERSONAS[0].account;
+let account: Account = PERSONAS[2].account;
 const INITIATORS = [PERSONAS[0].account.email!];
 
 let deviceId = 'preview';
@@ -218,8 +220,46 @@ async function seed() {
   await op('council.attend.set', { person: members[11].person, status: 'leave', proxy: members[1].person });
 }
 
+/** 人事的範例資料：已經啟用（測試階段），會長、議長、管理員在任；幾筆任命，其中一筆等議會同意、一筆等首長背書 */
+async function seedGov() {
+  const prev = account;
+  const as = async (id: string, path: string, type: string, body: unknown) => {
+    account = PERSONAS.find((p) => p.id === id)!.account;
+    const key = generateKeyPair();
+    deviceId = key.id;
+    const r = await server(
+      new Request(`https://preview${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer preview' },
+        body: JSON.stringify({ action: signAction(type, body, key, new Date().toISOString()) }),
+      }),
+      path,
+    );
+    if (!r.ok) throw new Error(`${type}：${JSON.stringify(await r.json())}`);
+  };
+  const gov = (id: string, type: string, body: unknown) => as(id, '/api/gov/act', type, body);
+  const email = (id: string) => PERSONAS.find((p) => p.id === id)!.account.email!;
+  const year = (n: number) => new Date(Date.now() + n * 365 * 86_400_000).toISOString();
+  const policy = withTesting(withAdmin(template as unknown as Policy), year(0.25));
+  await gov('designer', 'gov.setup.start', {
+    policy,
+    holders: [
+      { office: 'student-union/president', email: email('president'), name: '王小明', until: year(0.6) },
+      { office: 'council/speaker', email: email('speaker'), name: '陳柏宇', until: year(0.6) },
+      { office: 'admin/admin', email: email('admin'), name: '張管理' },
+      { office: 'testing/tester', email: email('designer'), name: '系統設計者' },
+    ],
+  });
+  await as('designer', '/api/site/act', 'site.features.set', { open: ['people', 'council'] });
+  await gov('president', 'gov.appoint', { office: 'student-union/clerk', email: `410021@${DOMAIN}`, name: '周文書', basis: '學生會令第 1 號' });
+  await gov('speaker', 'gov.appoint', { office: 'council/secretary-general', email: email('member'), name: '林秘書' });
+  await gov('admin', 'gov.appoint', { office: 'council/clerk', email: `410022@${DOMAIN}`, name: '吳承辦' });
+  // 議長的任期快到了：看守的樣子要等屆滿後才看得到
+  account = prev;
+}
+
 function Root() {
-  const [who, setWho] = useState(PERSONAS[0].id);
+  const [who, setWho] = useState('speaker');
   return (
     <>
       <div style={{ background: '#fff3bf', color: '#5c3c00', padding: '6px 12px', fontSize: 14, textAlign: 'center' }}>
@@ -243,8 +283,8 @@ function Root() {
   );
 }
 
-void seed().then(() => {
-  if (!['/council', '/vote', '/screen', '/admin'].some((p) => location.pathname.startsWith(p))) history.replaceState(null, '', '/admin/setup');
+void Promise.all([seed(), seedGov()]).then(() => {
+  if (!['/council', '/vote', '/screen', '/admin', '/people'].some((p) => location.pathname.startsWith(p))) history.replaceState(null, '', '/people');
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <Root />

@@ -25,6 +25,7 @@ export const PERSONNEL_RECORD_TYPES = [
   'gov.dismiss',
   'gov.countersign',
   'gov.countersign.reject',
+  'gov.name.set',
 ] as const;
 export type PersonnelRecordType = (typeof PERSONNEL_RECORD_TYPES)[number];
 
@@ -37,6 +38,7 @@ export const PERSONNEL_RECORD_LABELS: Record<PersonnelRecordType, string> = {
   'gov.dismiss': '免職',
   'gov.countersign': '首長背書',
   'gov.countersign.reject': '拒絕背書',
+  'gov.name.set': '設定顯示名稱',
 };
 
 /** 一段任期 */
@@ -101,6 +103,8 @@ export interface PersonnelState {
   tenures: Tenure[];
   pending: Pending[];
   closed: PendingOutcome[];
+  /** 公職人員的顯示名稱（email → 名稱）；本人、管理任免的人、機關首長可以設定 */
+  names: Record<string, string>;
 }
 
 const ms = (iso: string) => Date.parse(iso);
@@ -308,6 +312,12 @@ export function checkPersonnelOp(type: PersonnelRecordType, body: Record<string,
       if (state.pending.some((p) => p.type === 'gov.dismiss' && p.office === office.id && p.email === target)) return '這個人已經有一筆等待中的免職';
       return null;
     }
+    case 'gov.name.set': {
+      const target = lower(body.email);
+      if (!state.tenures.some((x) => x.email === target)) return '只有公職人員可以設定顯示名稱';
+      if (typeof body.name !== 'string' || body.name.trim().length > 40) return '名稱最多 40 字';
+      return canSetName(policy, state, roles, email, target, nowMs) ? null : '只有本人、有「管理任免」權限的人或所屬機關的首長可以改名稱';
+    }
     case 'gov.countersign':
     case 'gov.countersign.reject': {
       const p = pendingOf(state, body.record);
@@ -419,7 +429,27 @@ export function applyPersonnel(policy: Policy, s: PersonnelState, r: PersonnelRe
     }
     case 'gov.countersign.reject':
       return close(b.record as number, 'rejected', String(b.reason));
+    case 'gov.name.set': {
+      const names = { ...s.names };
+      const name = String(b.name).trim();
+      if (name) names[lower(b.email)] = name;
+      else delete names[lower(b.email)];
+      return { ...s, names };
+    }
   }
 }
 
-export const emptyPersonnel = (): PersonnelState => ({ tenures: [], pending: [], closed: [] });
+export const emptyPersonnel = (): PersonnelState => ({ tenures: [], pending: [], closed: [], names: {} });
+
+/** 名冊上顯示的名稱：設定過的顯示名稱 → 任命時填的姓名 → Google 帳號的名字 */
+export const displayName = (s: PersonnelState, x: { email: string; name?: string }, google?: Record<string, string>) => s.names[x.email] || x.name || google?.[x.email] || undefined;
+
+/** 可以替這個人設定顯示名稱：本人；有「管理任免」的人；他現任職位所屬機關的首長；測試人員 */
+export function canSetName(policy: Policy, s: PersonnelState, r: RoleView, email: string, target: string, nowMs: number): boolean {
+  const mine = s.tenures.filter((x) => x.email === target);
+  if (!mine.length) return false;
+  if (target === email) return true;
+  if (personnelRight(policy, r, [])) return true;
+  const organs = new Set(mine.filter((x) => holdsAt(x, nowMs)).map((x) => officeOf(policy, x.office)?.organ).filter((o): o is string => !!o));
+  return [...organs].some((o) => canCountersign(policy, r, o));
+}

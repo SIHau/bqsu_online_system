@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { AdminPage } from './admin/AdminPage';
 import { CouncilRoute } from './council/CouncilRoute';
+import { PeoplePage } from './people/PeoplePage';
 import { ScreenPage } from './council/ScreenPage';
 import { VotePage } from './council/VotePage';
 import { Account } from './pages/Account';
@@ -18,6 +19,7 @@ const PAGES: Record<string, (rest: string[]) => ReactNode> = {
   home: () => <Home />,
   account: () => <Account />,
   admin: (rest) => <AdminPage tab={rest[0] ?? 'status'} />,
+  people: (rest) => <PeoplePage tab={rest[0] ?? ''} />,
   council: (rest) => <CouncilRoute rest={rest} />,
   // 每個機關固定一個投票網址；沒寫機關時是學生議會
   vote: (rest) => <VotePage organ={rest[0] ?? 'council'} />,
