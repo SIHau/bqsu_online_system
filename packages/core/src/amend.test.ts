@@ -210,3 +210,27 @@ describe('停用', () => {
     expect(fails(x, 'gov.setup.reset', { epoch: 1 }, speaker, ended)).toBe('測試階段已經結束，職務設定沒有指定誰可以停用');
   });
 });
+
+describe('議事名冊帶進人事', () => {
+  // 議長有學生議會的「建立會議」權限
+  const sec = speaker;
+  const withSec = () => start(withTesting(base, until), [holder(TESTER_OFFICE, tester)]);
+
+  it('名冊上的人擔任學生議員、有議員的權限；從名冊拿掉就卸任', () => {
+    let r = withSec();
+    r = act(r, 'gov.roster.set', { organ: 'council', members: [{ email: a.email, name: '甲' }, { email: b.email }] }, sec);
+    expect(offices(r, a)).toEqual(['council/member']);
+    expect(rolesOf(deriveGov(r, T0), a.email, T0).offices[0].powers).toContain('meeting.vote');
+    r = act(r, 'gov.roster.set', { organ: 'council', members: [{ email: b.email }] }, sec);
+    expect(offices(r, a)).toEqual([]);
+    expect(offices(r, b)).toEqual(['council/member']);
+  });
+
+  it('只有這個機關有「建立會議」權限的人可以更新；email 要正確、不重複', () => {
+    const r = withSec();
+    expect(fails(r, 'gov.roster.set', { organ: 'council', members: [] }, president)).toBe('只有這個機關有「建立會議」權限的人可以更新議事名冊');
+    expect(fails(r, 'gov.roster.set', { organ: 'council', members: [{ email: 'x' }] }, sec)).toBe('名冊上每一位都要有學校帳號 email');
+    expect(fails(r, 'gov.roster.set', { organ: 'council', members: [{ email: a.email }, { email: a.email }] }, sec)).toContain('重複出現在名冊');
+    expect(fails(r, 'gov.roster.set', { organ: 'tribunal', members: [] }, sec)).toBe('只有這個機關有「建立會議」權限的人可以更新議事名冊');
+  });
+});

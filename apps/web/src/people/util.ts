@@ -13,8 +13,19 @@ export function tenureState(x: TenureView, nowMs: number): TenureState {
   return 'serving';
 }
 
-/** 現任（含看守、還沒就職的） */
-export const currentTenures = (gov: GovView) => (gov.personnel?.tenures ?? []).filter((x) => x.current);
+/** 現任（含看守、還沒就職的），加上議事名冊帶進來的人（已經有任期的不重複列） */
+export function currentTenures(gov: GovView): TenureView[] {
+  const list = (gov.personnel?.tenures ?? []).filter((x) => x.current);
+  const roster = Object.entries(gov.personnel?.rosters ?? {}).flatMap(([organ, r]) =>
+    r.members
+      .filter((m) => !list.some((x) => x.office === r.office && !!m.email && x.email === m.email))
+      .map((m, i): TenureView => ({ id: `roster:${organ}:${m.email ?? i}`, office: r.office, ...(m.email ? { email: m.email } : {}), ...(m.name ? { name: m.name } : {}), from: r.at, current: true, roster: true })),
+  );
+  return [...list, ...roster];
+}
+
+/** 不重複的人數：同一個 email 只算一次（機關帳號沒有任期，本來就不在裡面） */
+export const peopleCount = (xs: TenureView[]) => new Set(xs.map((x) => x.email ?? `#${x.id}`)).size;
 
 /** 名冊上顯示的名字 */
 export const nameOf = (x: { name?: string; email?: string }) => x.name || x.email || '（未填姓名）';

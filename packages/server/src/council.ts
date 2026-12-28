@@ -31,6 +31,11 @@ export interface CouncilDeps {
   newId(): string;
   /** 通知正在看這個機關的畫面（開會、手機投票、投影）重新讀取；只送 id 與版本，不送內容 */
   notify?(organ: string, msg: LiveMessage): void;
+  /**
+   * 名冊改了：帶進人事，名冊上的人擔任學生議員（使用者 2026-12-28）。回傳問題時名冊不會存。
+   * 只帶有學校帳號 email 的人。
+   */
+  syncRoster?(me: Me, organ: string, members: Array<{ email: string; name?: string }>, entry: LogEntry): Promise<string | null>;
 }
 
 /** 即時通知：收到後各自帶自己的登入憑證重新讀取，所以通知本身不需要登入、也不含內容 */
@@ -184,9 +189,15 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
     const r = cleanSettings(body.settings, settings);
     if (!r.ok) return json({ error: r.problem }, 400);
     const next: CouncilSettings = { ...r.settings, organ, version: settings.version + 1, updatedAt: now };
+    const entry = logEntry(me!, a.action, nowMs);
+    if (deps.syncRoster) {
+      const members = next.members.filter((m) => m.email).map((m) => ({ email: m.email!.toLowerCase(), ...(m.name ? { name: m.name } : {}) }));
+      const problem = await deps.syncRoster(me!, organ, members, entry);
+      if (problem) return json({ error: `名冊帶不進人事：${problem}` }, 403);
+    }
     await store.put(K.settings(organ), next);
     deps.notify?.(organ, { kind: 'settings', version: next.version });
-    await appendLog(store, `settings:${organ}`, { type: a.action.type, actor: me!.account.actor, name: me!.account.name, deviceLabel: me!.device.label, at: now, entry: logEntry(me!, a.action, nowMs) });
+    await appendLog(store, `settings:${organ}`, { type: a.action.type, actor: me!.account.actor, name: me!.account.name, deviceLabel: me!.device.label, at: now, entry });
     return json({ settings: next });
   }
 

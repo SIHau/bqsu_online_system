@@ -115,7 +115,7 @@ function Dismiss({ data, act, busy }: PeopleProps) {
   const tenures = currentTenures(gov).filter((x) => tenureState(x, now) !== 'future');
   // 不能免職自己（要離職用辭職）
   const self = normEmail(useShell().access.account?.email);
-  const targets = me!.personnel!.dismiss.flatMap((c) => tenures.filter((x) => x.office === c.office && x.email !== self).map((x) => ({ ...c, x })));
+  const targets = me!.personnel!.dismiss.flatMap((c) => tenures.filter((x) => x.office === c.office && x.email !== self && !x.roster).map((x) => ({ ...c, x })));
   const [pick, setPick] = useState(0);
   const [reason, setReason] = useState('');
   const [basis, setBasis] = useState('');

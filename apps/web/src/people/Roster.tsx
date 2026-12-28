@@ -49,6 +49,7 @@ export function Roster({ data, act, busy, error }: PeopleProps) {
         {st === 'caretaker' && <span className="tag warn">看守中</span>}
         {st === 'future' && <span className="tag">{day(x.from)} 就職</span>}
         {x.proxy && <span className="tag">代為登錄</span>}
+        {x.roster && <span className="tag muted">議事名冊</span>}
       </>
     );
   };

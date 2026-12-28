@@ -192,3 +192,19 @@ describe('/api/council', () => {
     }
   });
 });
+
+describe('名冊帶進人事', () => {
+  it('存名冊時先帶進人事；人事回問題就不存', async () => {
+    const sent: Array<{ organ: string; members: Array<{ email: string; name?: string }> }> = [];
+    let problem: string | null = null;
+    const d: CouncilDeps = { ...deps(), syncRoster: async (_me, organ, list) => (sent.push({ organ, members: list }), problem) };
+    const g = await call(d, '/api/council/council', { as: secretary });
+    const settings = { ...g.body.settings, members: [{ person: 'person:roster:x1', name: '甲', email: '310001@school.edu.tw', committees: [], convenes: [], roles: [], order: 1 }] };
+    expect((await call(d, '/api/council/council/settings', { as: secretary, type: 'council.settings.update', body: { baseVersion: 0, settings } })).status).toBe(200);
+    expect(sent).toEqual([{ organ: 'council', members: [{ email: '310001@school.edu.tw', name: '甲' }] }]);
+    problem = '不行';
+    const r = await call(d, '/api/council/council/settings', { as: secretary, type: 'council.settings.update', body: { baseVersion: 1, settings: { ...settings, members: [] } } });
+    expect(r).toMatchObject({ status: 403, body: { error: '名冊帶不進人事：不行' } });
+    expect((await call(d, '/api/council/council', { as: secretary })).body.settings.members).toHaveLength(1);
+  });
+});
