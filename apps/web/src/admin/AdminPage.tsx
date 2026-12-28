@@ -3,6 +3,7 @@ import { useLoad } from '../council/hooks';
 import { useAdminApi } from './api';
 import type { GovMe, GovView } from './api';
 import { AccountsTab } from './AccountsTab';
+import { BackupTab } from './BackupTab';
 import { SetupTab } from './SetupTab';
 import { SiteTab } from './SiteTab';
 import { StatusTab } from './StatusTab';
@@ -13,8 +14,8 @@ export interface AdminData {
 }
 
 /**
- * 中央管理：系統狀態、啟用、登入名單、網站設定。每個分頁只給有權限的人看（伺服器收到時會再檢查）。
- * 職務更動在人事模組；整站備份在下一輪。
+ * 中央管理：系統狀態、啟用、登入名單、網站設定、整站備份。每個分頁只給有權限的人看（伺服器收到時會再檢查）。
+ * 職務更動在人事模組。
  */
 export function AdminPage({ tab }: { tab: string }) {
   const api = useAdminApi();
@@ -32,6 +33,7 @@ export function AdminPage({ tab }: { tab: string }) {
     { id: 'setup', label: '啟用', path: '/setup', show: true },
     { id: 'accounts', label: '登入名單', path: '/accounts', show: canAccounts },
     { id: 'site', label: '網站設定', path: '/site', show: canSite },
+    { id: 'backup', label: '整站備份', path: '/backup', show: canSite },
   ].filter((t) => t.show);
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   return (
@@ -51,6 +53,7 @@ export function AdminPage({ tab }: { tab: string }) {
       {current.id === 'setup' && <SetupTab data={data} setData={setData} reload={reload} />}
       {current.id === 'accounts' && <AccountsTab />}
       {current.id === 'site' && <SiteTab />}
+      {current.id === 'backup' && <BackupTab />}
     </>
   );
 }
