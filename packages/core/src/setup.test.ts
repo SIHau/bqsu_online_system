@@ -36,7 +36,12 @@ function act(records: GovRecord[], type: GovRecordType, body: Record<string, unk
   const s = deriveGov(records, nowMs);
   const problem = checkGovOp(s, type, body, w, ctx(nowMs, over));
   if (problem) throw new Error(problem);
-  const recorded = type === 'gov.setup.start' ? { ...body, login } : type === 'gov.login.adopt' ? { login: over.login ?? login } : body;
+  const recorded = type === 'gov.setup.start' ? { ...body, login, direct: true } : type === 'gov.login.adopt' ? { login: over.login ?? login } : body;
+  return [...records, { n: records.length + 1, type, actor: w.actor, email: w.email, name: w.name, at: new Date(nowMs).toISOString(), body: recorded }];
+}
+/** 2026-12-28 以前的紀錄：送出後要等首長確認（直接寫紀錄，不經過現在的檢查） */
+function legacy(records: GovRecord[], type: GovRecordType, body: Record<string, unknown>, w: Who, nowMs = T0): GovRecord[] {
+  const recorded = type === 'gov.setup.start' ? { ...body, login } : body;
   return [...records, { n: records.length + 1, type, actor: w.actor, email: w.email, name: w.name, at: new Date(nowMs).toISOString(), body: recorded }];
 }
 const fails = (records: GovRecord[], type: GovRecordType, body: Record<string, unknown>, w: Who, nowMs = T0, over: Partial<GovContext> = {}) =>
@@ -48,15 +53,19 @@ describe('發起啟用', () => {
     expect(fails([], 'gov.setup.start', { policy: base, holders: heads }, builder, T0, { initiators: [] })).toBe('只有系統設定指定的帳號可以發起啟用');
     const r = act([], 'gov.setup.start', { policy: base, holders: heads }, builder);
     const s = deriveGov(r, T0);
-    expect(s.status).toBe('pending');
-    expect(s.endorsers.map((h) => h.email)).toEqual(heads.map((h) => h.email));
+    // 送出就生效，不用首長確認（使用者 2026-12-28）
+    expect(s.status).toBe('active');
+    expect(s.activeAt).toBe(new Date(T0).toISOString());
+    expect(s.endorsers).toEqual([]);
     expect(s.login).toEqual(login);
-    expect(s.expiresAt).toBe(new Date(T0 + SETUP_EXPIRE_DAYS * DAY).toISOString());
+    expect(s.personnel.tenures.map((x) => x.email)).toEqual(heads.map((h) => h.email));
+    expect(fails(r, 'gov.setup.confirm', { epoch: 1 }, president)).toBe('啟用名單送出就生效，不需要確認');
+    expect(fails(r, 'gov.setup.reject', { epoch: 1, reason: '錯了' }, president)).toBe('啟用名單送出就生效，不能退回；要重來請停用');
   });
 
-  it('不用填滿所有首長，但至少要有一位首長或測試人員確認', () => {
+  it('不用填滿所有首長，但至少要有一位首長或測試人員（之後才有人能背書）', () => {
     expect(fails([], 'gov.setup.start', { policy: base, holders: [heads[0]] }, builder)).toBeNull();
-    expect(fails([], 'gov.setup.start', { policy: base, holders: [holder(ADMIN_OFFICE, admin)] }, builder)).toBe('名單上至少要有一位機關首長（或測試階段的測試人員）來確認');
+    expect(fails([], 'gov.setup.start', { policy: base, holders: [holder(ADMIN_OFFICE, admin)] }, builder)).toBe('名單上至少要有一位機關首長（或測試階段的測試人員），之後的任免才有人能背書');
     expect(fails([], 'gov.setup.start', { policy: testing(), holders: [holder(TESTER_OFFICE, tester)] }, builder)).toBeNull();
   });
 
@@ -71,13 +80,16 @@ describe('發起啟用', () => {
     expect(bad(heads, withTesting(base, new Date(T0 - DAY).toISOString()))).toBe('測試階段的結束日要在今天之後');
   });
 
-  it('已經有等待確認的名單或已經啟用時不能再發起', () => {
+  it('已經啟用（或舊紀錄還在等確認）時不能再發起', () => {
     const r = act([], 'gov.setup.start', { policy: base, holders: heads }, builder);
-    expect(fails(r, 'gov.setup.start', { policy: base, holders: heads }, builder)).toBe('已經有一份等待確認的啟用名單');
+    expect(fails(r, 'gov.setup.start', { policy: base, holders: heads }, builder)).toBe('網站已經啟用；要重來請先停用');
+    const old = legacy([], 'gov.setup.start', { policy: base, holders: heads }, builder);
+    expect(fails(old, 'gov.setup.start', { policy: base, holders: heads }, builder)).toBe('已經有一份等待確認的啟用名單');
   });
 });
 
-describe('首長確認', () => {
+describe('舊紀錄：等首長確認的名單照當時規則重算', () => {
+  const act = legacy;
   it('名單上要確認的人都確認後生效', () => {
     let r = act([], 'gov.setup.start', { policy: base, holders: [...heads, holder(ADMIN_OFFICE, admin)] }, builder);
     expect(fails(r, 'gov.setup.confirm', { epoch: 1 }, admin)).toBe('你不在這份名單要確認的人裡面');
@@ -117,20 +129,16 @@ describe('首長確認', () => {
     const s = deriveGov(r, late);
     expect(s.status).toBe('none');
     expect(s.history[0]).toMatchObject({ outcome: 'expired', endedAt: new Date(late).toISOString() });
-    expect(fails(r, 'gov.setup.confirm', { epoch: 1 }, speaker, late)).toBe('目前沒有等待確認的啟用名單');
+    expect(fails(r, 'gov.setup.confirm', { epoch: 1 }, speaker, late)).toBe('啟用名單送出就生效，不需要確認');
     expect(fails(r, 'gov.setup.start', { policy: base, holders: heads }, builder, late)).toBeNull();
   });
 });
 
 describe('停用（封存）', () => {
-  const activeWith = (policy: Policy, holders: SetupHolder[]) => {
-    let r = act([], 'gov.setup.start', { policy, holders }, builder);
-    for (const h of [president, speaker, convener, chair]) if (holders.some((x) => x.email === h.email)) r = act(r, 'gov.setup.confirm', { epoch: 1 }, h);
-    return r;
-  };
+  const activeWith = (policy: Policy, holders: SetupHolder[]) => act([], 'gov.setup.start', { policy, holders }, builder);
 
-  it('還沒生效時只有發起的人可以停用', () => {
-    const r = act([], 'gov.setup.start', { policy: base, holders: heads }, builder);
+  it('舊紀錄還沒生效時只有發起的人可以停用', () => {
+    const r = legacy([], 'gov.setup.start', { policy: base, holders: heads }, builder);
     expect(fails(r, 'gov.setup.reset', { epoch: 1 }, president)).toBe('帳本還沒生效時，只有發起的人可以停用');
     expect(deriveGov(act(r, 'gov.setup.reset', { epoch: 1 }, builder), T0).history[0]).toMatchObject({ outcome: 'reset', wasActive: false });
   });
@@ -153,9 +161,8 @@ describe('停用（封存）', () => {
 });
 
 describe('職位與權限', () => {
-  it('用 email 對上名單；任期滿了就不算', () => {
-    let r = act([], 'gov.setup.start', { policy: base, holders: [heads[0], holder(ADMIN_OFFICE, admin)] }, builder);
-    r = act(r, 'gov.setup.confirm', { epoch: 1 }, president);
+  it('用 email 對上名單；任期滿了、還沒有人接任時是看守', () => {
+    const r = act([], 'gov.setup.start', { policy: base, holders: [heads[0], holder(ADMIN_OFFICE, admin)] }, builder);
     const s = deriveGov(r, T0);
     const p = rolesOf(s, president.email, T0);
     expect(p.active).toBe(true);
@@ -165,12 +172,15 @@ describe('職位與權限', () => {
     expect(rolesOf(s, 'ADMIN' + admin.email!.slice(5), T0).admin).toBe(false);
     expect(rolesOf(s, admin.email, T0)).toMatchObject({ admin: true });
     expect(hasPower(rolesOf(s, admin.email, T0), 'meeting.convene', 'council')).toBe(true);
-    expect(rolesOf(s, president.email, Date.parse(until)).offices).toEqual([]);
+    const later = rolesOf(s, president.email, Date.parse(until));
+    expect(later.offices).toEqual([expect.objectContaining({ office: 'student-union/president', caretaker: true })]);
+    expect(hasPower(later, 'doc.receive', 'student-union')).toBe(true);
+    expect(hasPower(later, 'notice.publish', 'student-union')).toBe(false);
     expect(rolesOf(s, student.email, T0)).toMatchObject({ active: true, offices: [], tester: false, admin: false });
   });
 
   it('還沒生效時誰都沒有職位', () => {
-    const r = act([], 'gov.setup.start', { policy: base, holders: heads }, builder);
+    const r = legacy([], 'gov.setup.start', { policy: base, holders: heads }, builder);
     expect(rolesOf(deriveGov(r, T0), president.email, T0)).toMatchObject({ active: false, offices: [] });
   });
 
@@ -184,8 +194,7 @@ describe('職位與權限', () => {
 
 describe('測試階段', () => {
   const r0 = () => {
-    let r = act([], 'gov.setup.start', { policy: testing(30), holders: [heads[0], holder(TESTER_OFFICE, tester)] }, builder);
-    r = act(r, 'gov.setup.confirm', { epoch: 1 }, president);
+    const r = act([], 'gov.setup.start', { policy: testing(30), holders: [heads[0], holder(TESTER_OFFICE, tester)] }, builder);
     return r;
   };
 

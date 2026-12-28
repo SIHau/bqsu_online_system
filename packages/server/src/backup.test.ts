@@ -77,7 +77,7 @@ describe('整站備份', () => {
   });
 
   it('只有管理員與測試人員；網站還沒啟用時是部署設定指定的帳號', async () => {
-    const staff: Roles = { active: true, tester: false, admin: false, offices: [{ office: 'council/speaker', label: '議長', organ: 'council', powers: ['meeting.convene'] }] };
+    const staff: Roles = { active: true, tester: false, admin: false, offices: [{ office: 'council/speaker', label: '議長', organ: 'council', caretaker: false, powers: ['meeting.convene'] }] };
     const { deps } = await setup(staff);
     expect((await post(deps, '/api/backup/export', { action: signAction('backup.export', {}, key, at) }))!.status).toBe(403);
     const ok = await setup({ ...staff, tester: true });

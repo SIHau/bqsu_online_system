@@ -64,20 +64,17 @@ async function setup(d: GovDeps) {
 }
 
 describe('治理紀錄 API', () => {
-  it('發起、確認後生效；職位給其他模組用', async () => {
+  it('部署設定指定的人送出就生效，不用首長確認；職位給其他模組用', async () => {
     const d = deps();
     const r = await setup(d);
     expect(r!.status).toBe(200);
     const b = await r!.json() as any;
-    expect(b.gov).toMatchObject({ status: 'pending', epoch: 1, login });
-    expect(b.gov.awaiting.map((h: { name: string }) => h.name)).toEqual(['會長', '議長']);
+    expect(b.gov).toMatchObject({ status: 'active', epoch: 1, login, awaiting: [] });
 
     const pm = await (await get(d, '/api/gov/me', president))!.json() as any;
-    expect(pm).toMatchObject({ toConfirm: true, can: { confirm: true, reject: true, start: false } });
-
-    expect((await act(d, president, 'gov.setup.confirm', { epoch: 1 }))!.status).toBe(200);
-    expect((await act(d, speaker, 'gov.setup.confirm', { epoch: 1 }))!.status).toBe(200);
-    expect(await rolesFor(d.store, president.me.account.email, T0)).toMatchObject({ active: true, offices: [{ label: '學生會會長' }] });
+    expect(pm).toMatchObject({ toConfirm: false, can: { confirm: false, reject: false, start: false } });
+    expect((await act(d, president, 'gov.setup.confirm', { epoch: 1 }))!.status).toBe(403);
+    expect(await rolesFor(d.store, president.me.account.email, T0)).toMatchObject({ active: true, offices: [{ label: '學生會會長', caretaker: false }] });
   });
 
   it('沒登入看不到 email；登入的人看得到', async () => {
@@ -90,14 +87,12 @@ describe('治理紀錄 API', () => {
     expect(mine.holders[0].email).toBe('310001@school.edu.tw');
   });
 
-  it('沒被指定的人不能發起；名單外的人不能確認', async () => {
+  it('沒被指定的人不能發起', async () => {
     const d = deps();
     const policy = template as Policy;
     const r = await act(d, student, 'gov.setup.start', { policy, holders: [] });
     expect(r!.status).toBe(403);
     expect((await r!.json() as any).error).toBe('只有系統設定指定的帳號可以發起啟用');
-    await setup(d);
-    expect((await act(d, student, 'gov.setup.confirm', { epoch: 1 }))!.status).toBe(403);
   });
 
   it('沒有裝置簽章、或用別台裝置簽的不收', async () => {
@@ -105,7 +100,7 @@ describe('治理紀錄 API', () => {
     await setup(d);
     const r = await handleGov(new Request('https://x/api/gov/act', { method: 'POST', headers: { authorization: `Bearer ${president.token}` }, body: JSON.stringify({}) }), '/api/gov/act', d);
     expect(r!.status).toBe(400);
-    expect((await act(d, president, 'gov.setup.confirm', { epoch: 1 }, generateKeyPair()))!.status).toBe(400);
+    expect((await act(d, president, 'gov.appoint', { office: 'student-union/clerk', email: student.me.account.email }, generateKeyPair()))!.status).toBe(400);
   });
 
   it('網頁送來的登入設定不採用，一律記部署設定', async () => {
@@ -118,21 +113,32 @@ describe('治理紀錄 API', () => {
   it('完整紀錄附裝置簽章，只給首長、測試人員、管理員看', async () => {
     const d = deps();
     await setup(d);
-    await act(d, president, 'gov.setup.confirm', { epoch: 1 });
-    await act(d, speaker, 'gov.setup.confirm', { epoch: 1 });
+    await act(d, president, 'gov.appoint', { office: 'student-union/clerk', email: student.me.account.email, name: '同學' });
     expect((await get(d, '/api/gov/log', student))!.status).toBe(403);
     const log = (await (await get(d, '/api/gov/log', speaker))!.json() as any).log;
-    expect(log.map((r: { type: string }) => r.type)).toEqual(['gov.setup.start', 'gov.setup.confirm', 'gov.setup.confirm']);
+    expect(log.map((r: { type: string }) => r.type)).toEqual(['gov.setup.start', 'gov.appoint']);
     expect(log.every((r: { entry: Parameters<typeof verifyLogEntry>[0] }) => verifyLogEntry(r.entry))).toBe(true);
     expect(log[1].entry).toMatchObject({ actor: 'person:google:310001', deviceLabel: 'Chrome · Windows' });
   });
 
-  it('退回後可以重新送出', async () => {
+  it('任免：任命、等同意、宣告同意；畫面拿得到我能做什麼；沒登入看不到 email', async () => {
     const d = deps();
     await setup(d);
-    const r = await act(d, speaker, 'gov.setup.reject', { epoch: 1, reason: '名字打錯' });
-    expect((await r!.json() as any).gov).toMatchObject({ status: 'none', history: [{ outcome: 'rejected', reason: '名字打錯', by: { name: '議長' } }] });
-    expect((await setup(d))!.status).toBe(200);
+    const sm = await (await get(d, '/api/gov/me', speaker))!.json() as any;
+    expect(sm.personnel.appoint).toContainEqual({ office: 'council/deputy-speaker', proxy: false, endorse: false });
+    expect(sm.personnel.resign).toEqual(['council/speaker']);
+    const nominate = await act(d, speaker, 'gov.appoint', { office: 'council/deputy-speaker', email: student.me.account.email, name: '同學', until });
+    expect(nominate!.status).toBe(200);
+    const after = await nominate!.json() as any;
+    expect(after.gov.personnel.pending).toEqual([expect.objectContaining({ n: 2, stage: 'consent', email: student.me.account.email, by: { name: '議長', email: speaker.me.account.email } })]);
+    expect(after.me.personnel.consent).toEqual([2]);
+    expect(after.me.personnel.withdraw).toEqual([2]);
+    const pub = (await (await get(d, '/api/gov'))!.json() as any).gov;
+    expect(pub.personnel.pending[0].email).toBeUndefined();
+    expect(pub.personnel.tenures[0].email).toBeUndefined();
+    expect((await act(d, president, 'gov.consent', { appointment: 2, resolution: '通過' }))!.status).toBe(403);
+    expect((await act(d, speaker, 'gov.consent', { appointment: 2, resolution: '第一次常會通過' }))!.status).toBe(200);
+    expect(await rolesFor(d.store, student.me.account.email, T0)).toMatchObject({ offices: [{ office: 'council/deputy-speaker' }] });
   });
 });
 
@@ -142,7 +148,7 @@ describe('登入名單的權限', () => {
     const none = { active: false, offices: [], tester: false, admin: false };
     expect(accountAccessOf(none, 'a@x', ['a@x'])).toEqual({ view: true, export: true });
     expect(accountAccessOf(none, 'b@x', ['a@x'])).toEqual({ view: false, export: false });
-    const office = (powers: any[]) => ({ active: true, tester: false, admin: false, offices: [{ office: 'o', label: 'o', organ: 'council', powers }] });
+    const office = (powers: any[]) => ({ active: true, tester: false, admin: false, offices: [{ office: 'o', label: 'o', organ: 'council', caretaker: false, powers }] });
     expect(accountAccessOf(office(['doc.send']), 'b@x', [])).toEqual({ view: true, export: false });
     expect(accountAccessOf(office(['personnel.manage']), 'b@x', [])).toEqual({ view: true, export: true });
     expect(accountAccessOf(office(['meeting.vote']), 'b@x', [])).toEqual({ view: false, export: false });

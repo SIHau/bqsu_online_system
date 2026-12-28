@@ -37,7 +37,7 @@ describe('網站設定 API', () => {
   });
 
   it('啟用後只有管理員與測試人員能改，修改寫進紀錄', async () => {
-    const staff: Roles = { active: true, tester: false, admin: false, offices: [{ office: 'council/speaker', label: '學生議會議長', organ: 'council', powers: ['meeting.convene'] }] };
+    const staff: Roles = { active: true, tester: false, admin: false, offices: [{ office: 'council/speaker', label: '學生議會議長', organ: 'council', caretaker: false, powers: ['meeting.convene'] }] };
     expect((await act(deps(staff), 'site.title.set', { title: '新標題' }))!.status).toBe(403);
     const d = deps({ ...staff, admin: true });
     expect((await act(d, 'site.title.set', { title: '新標題' }))!.status).toBe(200);

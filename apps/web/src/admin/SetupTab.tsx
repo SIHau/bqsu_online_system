@@ -10,7 +10,8 @@ import type { AdminData } from './AdminPage';
 const OUTCOME: Record<string, string> = { rejected: '被退回', expired: '14 天沒全部確認，作廢', reset: '停用（封存）' };
 
 /**
- * 啟用：發起（只有部署設定指定的帳號）→ 名單上的首長確認或退回 → 全部確認後生效。
+ * 啟用：部署設定指定的帳號送出名單就生效（使用者 2026-12-28）。
+ * 2026-12-28 以前送出、還在等首長確認的舊名單，照當時的規則確認或退回。
  * 生效後可以調整測試階段、採用新的登入設定、在測試階段內停用。停用是封存，紀錄都留著。
  */
 export function SetupTab({ data, setData, reload }: { data: AdminData; setData(d: AdminData): void; reload(): Promise<void> }) {
@@ -301,7 +302,7 @@ function SetupForm({ onSent }: { onSent(): Promise<void> }) {
   const heads = holders.filter((h) => policy.offices.find((o) => o.id === h.office)?.head).length;
   const send = () =>
     run('start', async () => {
-      if (!window.confirm(`送出啟用名單（${holders.length} 人）？名單上的首長${heads ? '' : '（沒有首長時是測試人員）'}全部確認後才生效；14 天內沒全部確認就作廢。`)) return;
+      if (!window.confirm(`送出啟用名單（${holders.length} 人）？送出就立即生效，名單上的人從現在起擔任職位。${heads ? '' : '名單上沒有首長，之後要首長背書的任免只能由測試人員背書。'}`)) return;
       await api.start(policy, holders);
       await onSent();
     });
@@ -317,8 +318,8 @@ function SetupForm({ onSent }: { onSent(): Promise<void> }) {
       </datalist>
       <h2>發起啟用</h2>
       <p>
-        用學校帳號 email 指定每個職位的人，不用等他們先登入。名單不用填滿所有首長，但至少要有一位首長（沒有首長時是測試人員）來確認。
-        名單上的首長全部確認後才生效；你自己在名單上當首長的話，送出就算你確認了。
+        用學校帳號 email 指定每個職位的人，不用等他們先登入。名單不用填滿所有首長，但至少要有一位首長（沒有首長時是測試人員），之後的任免才有人能背書。
+        送出就立即生效，不用首長確認。
       </p>
       <label className="check">
         <input type="checkbox" checked={testing} onChange={(e) => setTesting(e.target.checked)} />

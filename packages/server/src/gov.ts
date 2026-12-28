@@ -1,5 +1,5 @@
-import { GOV_RECORD_TYPES, awaiting, checkGovOp, deriveGov, hasPower, loginMismatch, normEmail, officeOf, rolesOf, testingActive, withAdmin } from '@bqsu/core';
-import type { GovRecord, GovRecordType, GovState, LoginConfig, Policy, Roles, SetupHolder, SignedAction } from '@bqsu/core';
+import { GOV_RECORD_TYPES, activeOffices, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
+import type { GovRecord, GovRecordType, GovState, LoginConfig, Pending, Policy, Roles, SetupHolder, SignedAction, Tenure } from '@bqsu/core';
 import type { Store } from './auth';
 import type { Me } from './council';
 import { json } from './http';
@@ -7,7 +7,7 @@ import { checkAction, logEntry } from './log';
 import type { LogEntry } from './log';
 
 /**
- * 治理紀錄 API（/api/gov/*）：啟用、首長確認、退回、停用、測試階段、登入設定。
+ * 治理紀錄 API（/api/gov/*）：啟用、停用、測試階段、登入設定，以及人事的任命、同意、辭職、免職、背書。
  * 能不能做只看登入的帳號（checkGovOp）；每筆另附裝置簽章，連同帳號、裝置、時間存在紀錄旁邊當證據。
  * 紀錄只增不減：停用也是一筆紀錄，舊的都還在（封存）。
  */
@@ -55,6 +55,15 @@ async function readBody(req: Request): Promise<Record<string, unknown> | null> {
 /** 沒登入的人看不到名單上的 email */
 const holderView = (h: SetupHolder, withEmail: boolean) => ({ office: h.office, ...(h.name ? { name: h.name } : {}), ...(h.until ? { until: h.until } : {}), ...(withEmail ? { email: h.email } : {}) });
 
+const tenureView = (x: Tenure, withEmail: boolean) => {
+  const { email, ...rest } = x;
+  return withEmail ? x : rest;
+};
+const pendingView = (p: Pending, withEmail: boolean) => {
+  const { email, by, ...rest } = p;
+  return { ...rest, by: { name: by.name, ...(withEmail && by.email ? { email: by.email } : {}) }, ...(withEmail ? { email } : {}) };
+};
+
 export function publicGov(s: GovState, withEmail: boolean, nowMs: number) {
   return {
     status: s.status,
@@ -71,6 +80,38 @@ export function publicGov(s: GovState, withEmail: boolean, nowMs: number) {
     testing: s.policy?.testing ? { until: s.policy.testing.until, active: testingActive(s, nowMs) } : null,
     ...(s.login ? { login: s.login } : {}),
     history: s.history.map((h) => ({ ...h, by: h.by ? { name: h.by.name } : undefined })),
+    personnel: {
+      /** 現任（含看守、還沒就職的）在前，卸任的在後 */
+      tenures: s.personnel.tenures.map((x) => ({ ...tenureView(x, withEmail), current: holdsAt(x, nowMs) || Date.parse(x.from) > nowMs })),
+      pending: s.personnel.pending.map((p) => pendingView(p, withEmail)),
+      closed: s.personnel.closed.map((c) => ({ ...c, by: { name: c.by.name } })),
+    },
+  };
+}
+
+/** 畫面用：我現在能做哪些任免（伺服器收到時會再用 checkGovOp 檢查一次） */
+function myPersonnel(s: GovState, roles: Roles, email: string, nowMs: number) {
+  if (s.status !== 'active' || !s.policy) return null;
+  const p = s.policy;
+  const offices = activeOffices(p).filter((o) => !o.account);
+  const rightFor = (by: string[]) => personnelRight(p, roles, by);
+  const ability = (by: string[]) => {
+    const r = rightFor(by);
+    return r ? { proxy: r.proxy, endorse: r.endorse } : null;
+  };
+  return {
+    appoint: offices.flatMap((o) => {
+      const r = ability(o.appointBy);
+      return r ? [{ office: o.id, ...r }] : [];
+    }),
+    dismiss: offices.flatMap((o) => {
+      const r = ability(o.dismissBy ?? []);
+      return r ? [{ office: o.id, ...r }] : [];
+    }),
+    consent: s.personnel.pending.filter((x) => x.stage === 'consent' && !!rightFor(officeOf(p, x.office)?.consentBy ?? [])).map((x) => x.n),
+    countersign: s.personnel.pending.filter((x) => x.stage === 'countersign' && canCountersign(p, roles, x.organ)).map((x) => x.n),
+    withdraw: s.personnel.pending.filter((x) => x.by.email === email || !!rightFor([])).map((x) => x.n),
+    resign: s.personnel.tenures.filter((x) => x.email === email && holdsAt(x, nowMs)).map((x) => x.office),
   };
 }
 
@@ -97,11 +138,12 @@ export function myGov(s: GovState, me: Me, deps: Pick<GovDeps, 'initiators' | 'l
       adoptLogin: ok('gov.login.adopt', {}),
     },
     loginMismatch: loginMismatch(s, deps.login),
+    personnel: myPersonnel(s, roles, email, nowMs),
   };
 }
 
 /** 看得到完整紀錄（含裝置）：管理員、測試人員、機關首長 */
-const canSeeLog = (s: GovState, roles: Roles) => roles.admin || roles.tester || roles.offices.some((o) => !!(s.policy && officeOf(s.policy, o.office)?.head));
+const canSeeLog = (s: GovState, roles: Roles) => roles.admin || roles.tester || roles.offices.some((o) => !o.caretaker && !!(s.policy && officeOf(s.policy, o.office)?.head));
 
 export async function handleGov(req: Request, path: string, deps: GovDeps): Promise<Response | null> {
   if (path !== '/api/gov' && !path.startsWith('/api/gov/')) return null;
@@ -148,7 +190,8 @@ export async function handleGov(req: Request, path: string, deps: GovDeps): Prom
     // 記下的內容：登入設定一律用伺服器的部署設定，不採用網頁送來的
     const recorded: Record<string, unknown> =
       type === 'gov.setup.start'
-        ? { policy: body.policy, holders: body.holders, ...(deps.login ? { login: deps.login } : {}) }
+        ? // direct：送出就生效，不用首長確認（使用者 2026-12-28）
+          { policy: body.policy, holders: body.holders, ...(deps.login ? { login: deps.login } : {}), direct: true }
         : type === 'gov.login.adopt'
           ? { login: deps.login }
           : body;
