@@ -75,6 +75,10 @@ export function RosterTab({
               填了以後，手機投票時只有那個帳號能代表這位議員，登入就自動對上；姓名不填時，本人登入後補上
               Google 帳號的名稱。黨團與顏色在「議事設定」。
             </p>
+            <p className="small muted">
+              網站啟用後，名單上有 email 的人會同時帶進人事，擔任學生議員、有學生議員的權限；從名單拿掉就卸任。
+              反過來，在人事任命（例：公告當選）的學生議員會自動加進名單，標「人事任命」，要在人事卸任才會拿掉。
+            </p>
           </>
         )}
         {!members.length && <p className="muted">名單上還沒有人。</p>}
@@ -166,9 +170,11 @@ function MemberRow({
           placeholder={placeholder ? "姓名（不填：本人登入後補上）" : "姓名"}
           onChange={(e) => set({ name: e.target.value })}
         />
+        {m.source === "personnel" && <span className="tag muted">人事任命</span>}
         <input
           className="small"
           type="email"
+          disabled={m.source === "personnel"}
           value={m.email ?? ""}
           placeholder="學校帳號 email"
           onChange={(e) =>
@@ -269,6 +275,8 @@ function MemberRow({
           </button>
           <button
             className="danger"
+            disabled={m.source === "personnel"}
+            title={m.source === "personnel" ? "人事任命的議員要在人事卸任，名單才會拿掉" : undefined}
             onClick={() =>
               confirm(`把${memberName(m)}從名單移除？`) &&
               onChange(removeMember(settings, m.person))

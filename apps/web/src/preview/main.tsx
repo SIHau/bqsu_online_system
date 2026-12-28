@@ -7,7 +7,7 @@ import type { CouncilDeps, LiveMessage } from '@bqsu/server/src/council';
 import { memoryStore as serverStore } from '@bqsu/server/src/memoryStore';
 import { accountsCsv, listAccounts } from '@bqsu/server/src/auth';
 import type { Account } from '@bqsu/server/src/auth';
-import { accountAccessOf, handleGov, rolesFor } from '@bqsu/server/src/gov';
+import { accountAccessOf, appointedFor, handleGov, recordRoster, rolesFor } from '@bqsu/server/src/gov';
 import { handleSite } from '@bqsu/server/src/site';
 import { dumpStore, handleBackup, replaceStore } from '@bqsu/server/src/backup';
 import { App } from '../App';
@@ -53,6 +53,9 @@ const deps: CouncilDeps = {
   now: () => Date.now(),
   newId: () => `p${Date.now().toString(36)}${++seq}`,
   notify: (_organ, msg: LiveMessage) => sockets.forEach((s) => s.push(msg)),
+  // 名冊帶進人事：和正式網站一樣，名冊上的人擔任學生議員
+  personnelMembers: (organ) => appointedFor(govStore, organ, Date.now()),
+  syncRoster: (m, organ, members, entry) => recordRoster(govStore, m as never, { organ, members }, entry, { initiators: INITIATORS }, Date.now()),
 };
 
 async function council(req: Request): Promise<Response> {
@@ -178,8 +181,9 @@ async function seed() {
   const g = await call<{ settings: CouncilSettings }>('/api/council/council');
   const committees = g.settings.committees ?? [];
   const members = names.map((name, i) => ({
-    person: i === 0 ? ACTOR : `person:google:${i + 1}`,
+    person: i === 0 ? ACTOR : i === 1 ? 'person:google:speaker' : `person:google:${i + 1}`,
     name,
+    email: i === 0 ? `410003@${DOMAIN}` : i === 1 ? `310002@${DOMAIN}` : `4100${30 + i}@${DOMAIN}`,
     order: i + 1,
     party: i % 3 === 0 ? 'a' : i % 3 === 1 ? 'b' : undefined,
     committees: committees.length ? [committees[i % committees.length].id] : [],
@@ -254,6 +258,7 @@ async function seedGov() {
   await gov('president', 'gov.appoint', { office: 'student-union/clerk', email: `410021@${DOMAIN}`, name: '周文書', basis: '學生會令第 1 號' });
   await gov('speaker', 'gov.appoint', { office: 'council/secretary-general', email: email('member'), name: '林秘書' });
   await gov('admin', 'gov.appoint', { office: 'council/clerk', email: `410022@${DOMAIN}`, name: '吳承辦' });
+  await gov('designer', 'gov.appoint', { office: 'council/member', email: `510023@${DOMAIN}`, name: '鄭補選', basis: '補選當選', until: new Date(Date.now() + 200 * 86_400_000).toISOString() });
   // 議長的任期快到了：看守的樣子要等屆滿後才看得到
   account = prev;
 }
@@ -283,7 +288,9 @@ function Root() {
   );
 }
 
-void Promise.all([seed(), seedGov()]).then(() => {
+void seedGov()
+  .then(seed)
+  .then(() => {
   if (!['/council', '/vote', '/screen', '/admin', '/people'].some((p) => location.pathname.startsWith(p))) history.replaceState(null, '', '/people');
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

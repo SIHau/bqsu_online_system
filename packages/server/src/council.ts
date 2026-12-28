@@ -1,4 +1,4 @@
-import { applySittingOp, banqiaoCouncil, memberFor, canManage, canOperate, cleanSettings, createSitting, defaultCouncil, PUBLIC_OPS, publicSettings, publicSitting, SITTING_OPS } from '@bqsu/core';
+import { applySittingOp, banqiaoCouncil, memberFor, mergePersonnel, canManage, canOperate, cleanSettings, createSitting, defaultCouncil, PUBLIC_OPS, publicSettings, publicSitting, SITTING_OPS } from '@bqsu/core';
 import type { CouncilSettings, OpContext, Power, SignedAction, Sitting, SittingOpType } from '@bqsu/core';
 import type { Account, Device, Store } from './auth';
 import { json } from './http';
@@ -31,6 +31,13 @@ export interface CouncilDeps {
   newId(): string;
   /** 通知正在看這個機關的畫面（開會、手機投票、投影）重新讀取；只送 id 與版本，不送內容 */
   notify?(organ: string, msg: LiveMessage): void;
+  /**
+   * 名冊改了：帶進人事，名冊上的人擔任學生議員（使用者 2026-12-28）。回傳問題時名冊不會存。
+   * 只帶有學校帳號 email 的人。
+   */
+  syncRoster?(me: Me, organ: string, members: Array<{ email: string; name?: string }>, entry: LogEntry): Promise<string | null>;
+  /** 人事任命的議員（網站還沒啟用時回 null）：自動加進名冊（使用者 2026-12-28） */
+  personnelMembers?(organ: string): Promise<Array<{ email: string; name?: string }> | null>;
 }
 
 /** 即時通知：收到後各自帶自己的登入憑證重新讀取，所以通知本身不需要登入、也不含內容 */
@@ -130,6 +137,16 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
   // 先確認是誰，之後只碰本機儲存，同一個機關的修改不會交錯
   const me = await deps.whoami(req);
   let settings = (await store.get<CouncilSettings>(K.settings(organ))) ?? (organ === 'council' ? banqiaoCouncil(now) : defaultCouncil(organ, organInfo.name, now));
+  // 人事任命的議員自動加進名冊，人事卸任的拿掉（手動加的不動）
+  const appointed = deps.personnelMembers ? await deps.personnelMembers(organ) : null;
+  if (appointed) {
+    const merged = mergePersonnel(settings, appointed, deps.newId);
+    if (merged) {
+      settings = { ...merged, version: settings.version + 1, updatedAt: now };
+      await store.put(K.settings(organ), settings);
+      await appendLog(store, `settings:${organ}`, { type: 'council.member.personnel', actor: 'system', deviceLabel: '人事', at: now });
+    }
+  }
   // 名冊上的這個人：用學校帳號手動加入的議員，用登入的帳號對上
   const mine = me ? memberFor(settings, me.account) : undefined;
   if (me && mine && !mine.name && me.account.name) {
@@ -184,9 +201,16 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
     const r = cleanSettings(body.settings, settings);
     if (!r.ok) return json({ error: r.problem }, 400);
     const next: CouncilSettings = { ...r.settings, organ, version: settings.version + 1, updatedAt: now };
+    const entry = logEntry(me!, a.action, nowMs);
+    if (deps.syncRoster) {
+      // 來自人事任命的人已經有任期，不用再帶回人事
+      const members = next.members.filter((m) => m.email && m.source !== 'personnel').map((m) => ({ email: m.email!.toLowerCase(), ...(m.name ? { name: m.name } : {}) }));
+      const problem = await deps.syncRoster(me!, organ, members, entry);
+      if (problem) return json({ error: `名冊帶不進人事：${problem}` }, 403);
+    }
     await store.put(K.settings(organ), next);
     deps.notify?.(organ, { kind: 'settings', version: next.version });
-    await appendLog(store, `settings:${organ}`, { type: a.action.type, actor: me!.account.actor, name: me!.account.name, deviceLabel: me!.device.label, at: now, entry: logEntry(me!, a.action, nowMs) });
+    await appendLog(store, `settings:${organ}`, { type: a.action.type, actor: me!.account.actor, name: me!.account.name, deviceLabel: me!.device.label, at: now, entry });
     return json({ settings: next });
   }
 

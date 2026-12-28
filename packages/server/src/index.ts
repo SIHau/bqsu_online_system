@@ -4,7 +4,8 @@ import type { GoogleConfig, LoginConfig, Policy, Roles } from '@bqsu/core';
 import { handleAuth, json } from './http';
 import { handleCouncil } from './council';
 import type { LiveMessage, Me } from './council';
-import { accountAccessOf, govState, handleGov, rolesFor } from './gov';
+import type { LogEntry } from './log';
+import { accountAccessOf, appointedFor, govState, handleGov, recordRoster, rolesFor } from './gov';
 import { handleSite, readSite } from './site';
 import { dumpStore, handleBackup, replaceStore } from './backup';
 import template from '../../../templates/banqiao-2026-10.json';
@@ -130,6 +131,12 @@ export class GovStore extends DurableObject<Env> {
       });
       return res ?? json({ error: '找不到' }, 404);
     }
+    if (url.pathname === '/internal/roster' && req.method === 'POST') {
+      const b = (await req.json()) as { me: Me; organ: string; members: Array<{ email: string; name?: string }>; entry?: LogEntry };
+      const problem = await recordRoster(store, b.me, { organ: b.organ, members: b.members }, b.entry, { initiators: setupAdmins(this.env), login: loginConfig(this.env) }, Date.now());
+      return json({ problem });
+    }
+    if (url.pathname === '/internal/members') return json({ members: await appointedFor(store, url.searchParams.get('organ') ?? '', Date.now()) });
     if (url.pathname === '/internal/roles') return json(await rolesFor(store, url.searchParams.get('email') ?? undefined, Date.now()));
     if (url.pathname === '/internal/login-rules') {
       const s = await govState(store, Date.now());
@@ -222,6 +229,17 @@ export class CouncilStore extends DurableObject<Env> {
       now: () => Date.now(),
       newId: () => crypto.randomUUID().replace(/-/g, '').slice(0, 16),
       notify: (organ, msg) => this.notify(organ, msg),
+      // 人事任命的議員自動加進名冊（使用者 2026-12-28）
+      personnelMembers: async (organ) => {
+        const r = await gov(this.env).fetch(new Request(`https://gov/internal/members?organ=${encodeURIComponent(organ)}`));
+        return r.ok ? ((await r.json()) as { members: Array<{ email: string; name?: string }> | null }).members : null;
+      },
+      // 名冊帶進人事：名冊上的人擔任學生議員（使用者 2026-12-28）
+      syncRoster: async (me, organ, members, entry) => {
+        const r = await gov(this.env).fetch(new Request('https://gov/internal/roster', { method: 'POST', body: JSON.stringify({ me, organ, members, entry }) }));
+        if (!r.ok) return `治理紀錄回應 ${r.status}`;
+        return ((await r.json()) as { problem: string | null }).problem;
+      },
     });
     return res ?? json({ error: '找不到' }, 404);
   }

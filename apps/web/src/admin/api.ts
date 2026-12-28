@@ -31,7 +31,13 @@ export interface GovView {
   testing: { until: string; active: boolean } | null;
   login?: LoginConfig;
   history: Array<{ epoch: number; startedAt: string; endedAt: string; outcome: 'rejected' | 'expired' | 'reset'; by?: { name?: string }; reason?: string; wasActive: boolean }>;
-  personnel?: { tenures: TenureView[]; pending: PendingView[]; closed: ClosedView[] };
+  personnel?: {
+    tenures: TenureView[];
+    pending: PendingView[];
+    closed: ClosedView[];
+    /** 議事名冊帶進來的人：機關 id → 名冊 */
+    rosters?: Record<string, { office: string; at: string; members: PersonView[] }>;
+  };
   amend?: { pending: AmendPendingView | null; done: AmendDoneView[]; closed: Array<{ n: number; outcome: 'rejected' | 'withdrawn'; at: string; by: PersonView; reason?: string }> };
   /** 測試階段結束後的停用：7 天內已經同意的人 */
   resetVotes?: Array<{ office: string; at: string; name?: string; reason?: string }>;
@@ -55,6 +61,8 @@ export interface TenureView {
   ended?: { at: string; reason: string; n?: number };
   /** 在任（含看守）或還沒就職 */
   current: boolean;
+  /** 從議事名冊帶進來的（沒有任期，從名冊拿掉就卸任；不能用免職） */
+  roster?: boolean;
 }
 
 export interface PendingView {

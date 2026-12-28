@@ -4,7 +4,7 @@ import { day, when } from '../admin/api';
 import type { AmendPendingView, PendingView } from '../admin/api';
 import { labelOf } from './PeoplePage';
 import type { PeopleProps } from './PeoplePage';
-import { DAY, currentTenures, nameOf, rosterOffices, tenureState, vacancies } from './util';
+import { DAY, currentTenures, nameOf, peopleCount, rosterOffices, tenureState, vacancies } from './util';
 
 /** 總覽：待我處理、等待中的任免與職務更動、現任人數、從缺、看守、30 天內屆滿 */
 export function Overview(props: PeopleProps) {
@@ -40,13 +40,13 @@ export function Overview(props: PeopleProps) {
         <h2>現況</h2>
         <div className="stats">
           <div>
-            <strong>{serving.length}</strong> 人在任
+            <strong>{peopleCount(serving)}</strong> 人在任
           </div>
           <div>
-            <strong>{caretakers.length}</strong> 人看守中
+            <strong>{peopleCount(caretakers)}</strong> 人看守中
           </div>
           <div>
-            <strong>{soon.length}</strong> 人 30 天內屆滿
+            <strong>{peopleCount(soon)}</strong> 人 30 天內屆滿
           </div>
           <div>
             <strong>{vacant.reduce((n, v) => n + v.n, 0)}</strong> 席從缺

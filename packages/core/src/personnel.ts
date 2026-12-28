@@ -26,6 +26,7 @@ export const PERSONNEL_RECORD_TYPES = [
   'gov.countersign',
   'gov.countersign.reject',
   'gov.name.set',
+  'gov.roster.set',
 ] as const;
 export type PersonnelRecordType = (typeof PERSONNEL_RECORD_TYPES)[number];
 
@@ -39,7 +40,25 @@ export const PERSONNEL_RECORD_LABELS: Record<PersonnelRecordType, string> = {
   'gov.countersign': '首長背書',
   'gov.countersign.reject': '拒絕背書',
   'gov.name.set': '設定顯示名稱',
+  'gov.roster.set': '更新議事名冊',
 };
+
+/** 議事名冊上的一位：用學校 email 對上登入的帳號 */
+export interface RosterMember {
+  email: string;
+  name?: string;
+}
+
+/**
+ * 議事名冊帶進人事（使用者 2026-12-28「把議員名單直接接到人事讓他們有身份組」）：
+ * 名冊上的人擔任這個機關標了「成員」的職位（學生議會是學生議員），沒有任期，從名冊拿掉就卸任。
+ */
+export interface RosterState {
+  office: string;
+  members: RosterMember[];
+  at: string;
+  by: PersonRef;
+}
 
 /** 一段任期 */
 export interface Tenure {
@@ -105,6 +124,8 @@ export interface PersonnelState {
   closed: PendingOutcome[];
   /** 公職人員的顯示名稱（email → 名稱）；本人、管理任免的人、機關首長可以設定 */
   names: Record<string, string>;
+  /** 各機關的議事名冊（機關 id → 名冊） */
+  rosters: Record<string, RosterState>;
 }
 
 const ms = (iso: string) => Date.parse(iso);
@@ -318,6 +339,24 @@ export function checkPersonnelOp(type: PersonnelRecordType, body: Record<string,
       if (typeof body.name !== 'string' || body.name.trim().length > 40) return '名稱最多 40 字';
       return canSetName(policy, state, roles, email, target, nowMs) ? null : '只有本人、有「管理任免」權限的人或所屬機關的首長可以改名稱';
     }
+    case 'gov.roster.set': {
+      const organ = str(body.organ, 40);
+      if (!policy.organs.some((o) => o.id === organ)) return '機關不存在';
+      if (!rosterOffice(policy, organ)) return '這個機關沒有標「成員」的職位，議事名冊帶不進人事';
+      const mine = serving(policy, roles);
+      const ok = roles.tester || mine.some((o) => o.organ === organ && o.powers.includes('meeting.convene')) || !!personnelRight(policy, roles, []);
+      if (!ok) return '只有這個機關有「建立會議」權限的人可以更新議事名冊';
+      if (!Array.isArray(body.members) || body.members.length > 500) return '名冊格式不正確';
+      const seen = new Set<string>();
+      for (const m of body.members as RosterMember[]) {
+        const e = lower(m?.email);
+        if (!EMAIL.test(e)) return '名冊上每一位都要有學校帳號 email';
+        if (seen.has(e)) return `${e} 重複出現在名冊`;
+        seen.add(e);
+        if (m.name !== undefined && (typeof m.name !== 'string' || m.name.length > 40)) return '姓名最多 40 字';
+      }
+      return null;
+    }
     case 'gov.countersign':
     case 'gov.countersign.reject': {
       const p = pendingOf(state, body.record);
@@ -429,6 +468,12 @@ export function applyPersonnel(policy: Policy, s: PersonnelState, r: PersonnelRe
     }
     case 'gov.countersign.reject':
       return close(b.record as number, 'rejected', String(b.reason));
+    case 'gov.roster.set': {
+      const organ = String(b.organ);
+      const office = rosterOffice(policy, organ)!;
+      const members = (b.members as RosterMember[]).map((m) => ({ email: lower(m.email), ...(typeof m.name === 'string' && m.name.trim() ? { name: m.name.trim() } : {}) }));
+      return { ...s, rosters: { ...s.rosters, [organ]: { office: office.id, members, at: r.at, by } } };
+    }
     case 'gov.name.set': {
       const names = { ...s.names };
       const name = String(b.name).trim();
@@ -439,7 +484,10 @@ export function applyPersonnel(policy: Policy, s: PersonnelState, r: PersonnelRe
   }
 }
 
-export const emptyPersonnel = (): PersonnelState => ({ tenures: [], pending: [], closed: [], names: {} });
+export const emptyPersonnel = (): PersonnelState => ({ tenures: [], pending: [], closed: [], names: {}, rosters: {} });
+
+/** 這個機關的議事名冊對到哪個職位：標了「成員」的第一個現行職位 */
+export const rosterOffice = (policy: Policy, organ: string) => policy.offices.find((o) => o.organ === organ && !o.abolished && !o.account && o.tags?.includes('member'));
 
 /** 名冊上顯示的名稱：設定過的顯示名稱 → 任命時填的姓名 → Google 帳號的名字 */
 export const displayName = (s: PersonnelState, x: { email: string; name?: string }, google?: Record<string, string>) => s.names[x.email] || x.name || google?.[x.email] || undefined;
@@ -447,9 +495,19 @@ export const displayName = (s: PersonnelState, x: { email: string; name?: string
 /** 可以替這個人設定顯示名稱：本人；有「管理任免」的人；他現任職位所屬機關的首長；測試人員 */
 export function canSetName(policy: Policy, s: PersonnelState, r: RoleView, email: string, target: string, nowMs: number): boolean {
   const mine = s.tenures.filter((x) => x.email === target);
+  // 只在議事名冊上的人，名字由議事名冊管
   if (!mine.length) return false;
   if (target === email) return true;
   if (personnelRight(policy, r, [])) return true;
   const organs = new Set(mine.filter((x) => holdsAt(x, nowMs)).map((x) => officeOf(policy, x.office)?.organ).filter((o): o is string => !!o));
   return [...organs].some((o) => canCountersign(policy, r, o));
+}
+
+/** 人事任命、現在在任（含看守）的這個機關「成員」職位的人（不含議事名冊帶進來的）：議事名冊用 */
+export function appointedMembers(policy: Policy, s: PersonnelState, organ: string, nowMs: number): Array<{ email: string; name?: string }> {
+  const office = rosterOffice(policy, organ);
+  if (!office) return [];
+  const out = new Map<string, { email: string; name?: string }>();
+  for (const x of s.tenures) if (x.office === office.id && holdsAt(x, nowMs)) out.set(x.email, { email: x.email, ...(displayName(s, x) ? { name: displayName(s, x) } : {}) });
+  return [...out.values()];
 }

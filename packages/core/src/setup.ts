@@ -300,6 +300,8 @@ export function rolesOf(s: GovState, email: string | undefined, nowMs: number): 
   const held = new Map<string, Tenure | null>();
   for (const x of s.personnel.tenures) if (x.email === e && holdsAt(x, nowMs)) held.set(x.office, x);
   for (const o of activeOffices(p)) if (o.account && o.account === e) held.set(o.id, null);
+  // 議事名冊上的人：擔任那個機關標了「成員」的職位，沒有任期（已經有任期的照任期算）
+  for (const r of Object.values(s.personnel.rosters ?? {})) if (!held.has(r.office) && r.members.some((m) => m.email === e)) held.set(r.office, null);
   const offices: Holding[] = [];
   let tester = false;
   let admin = false;
