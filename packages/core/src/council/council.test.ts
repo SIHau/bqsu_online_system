@@ -242,7 +242,7 @@ describe('表決', () => {
     expect(v.result?.outcome).toBe('passed');
     expect(v.corrections[0]).toMatchObject({ by: P(6), reason: '計票錯誤', result: { outcome: 'failed' } });
     s = run(sec, s, 'council.sitting.close', {});
-    // 給人事同意、法案讀會手動帶入：以更正後的為準；練習會議不列
+    // 給人事同意、法案讀會手動帶入：以更正後的為準；測試會議不列
     expect(declaredItems(settings, [s])[0].result.outcome).toBe('failed');
     expect(declaredItems(settings, [{ ...s, practice: true }])).toEqual([]);
   });

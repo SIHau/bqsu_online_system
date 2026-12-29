@@ -80,7 +80,7 @@ function SittingsTab({ organ, data }: { organ: string; data: OrganCouncil }) {
               <a className="grow" href={`/council/${organ}/sittings/${s.id}`}>
                 {sittingName(settings, s)}
               </a>
-              {s.practice && <span className="tag warn">練習</span>}
+              {s.practice && <span className="tag warn">測試</span>}
               <span className={s.status === 'cancelled' ? 'tag muted' : 'tag'}>{SITTING_STATUS_NAMES[s.status]}</span>
             </li>
           ))}
@@ -151,11 +151,11 @@ function CreateSitting({ organ, data, kinds }: { organ: string; data: OrganCounc
         </label>
         <label className="check">
           <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.target.checked)} />
-          練習會議（不算正式紀錄，次數另外算）
+          測試會議（只有相關人員看得到；不算正式紀錄，次數另外算）
         </label>
       </div>
       {error && <p className="notice error">{error}</p>}
-      <p className="small muted">會議次數依同一屆、同一種類自動編號；建立後先是草稿，只有能管理的人看得到，公告後大家才看得到。</p>
+      <p className="small muted">會議次數依同一屆、同一種類自動編號；建立後先是草稿，只有能管理的人看得到，公告後大家才看得到（測試會議只有應出席的議員、議事人員和有列席權限的人看得到）。</p>
       <button className="primary" disabled={!!busy || !date} onClick={() => void create()}>
         建立草稿
       </button>

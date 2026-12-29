@@ -64,7 +64,7 @@ export function SittingPage({ organ, id }: { organ: string; id: string }) {
         <h1>{sittingName(settings, sitting)}</h1>
         <div className="row">
           <span className={sitting.status === 'cancelled' ? 'tag muted' : 'tag'}>{SITTING_STATUS_NAMES[sitting.status]}</span>
-          {sitting.practice && <span className="tag warn">練習會議</span>}
+          {sitting.practice && <span className="tag warn">測試會議：僅相關人員可看</span>}
         </div>
         <dl className="facts">
           <dt>時間</dt>

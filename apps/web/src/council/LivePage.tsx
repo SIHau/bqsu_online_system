@@ -65,7 +65,7 @@ export function LivePage({ organ, id }: { organ: string; id: string }) {
         <h1>{sittingName(settings, sitting)}</h1>
         <div className="row">
           <span className="tag">{SITTING_STATUS_NAMES[sitting.status]}</span>
-          {sitting.practice && <span className="tag warn">練習會議</span>}
+          {sitting.practice && <span className="tag warn">測試會議：僅相關人員可看</span>}
           <span className={room.connected ? 'tag' : 'tag warn'}>{room.connected ? '即時更新中' : '連線中斷，每 10 秒重新讀取'}</span>
         </div>
         {!operate && <p className="notice">只有這場會議的主席、紀錄、議事人員與能管理的人可以操作；你看到的是唯讀畫面。</p>}
