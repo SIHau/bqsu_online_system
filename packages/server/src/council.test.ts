@@ -194,7 +194,7 @@ describe('/api/council', () => {
 });
 
 describe('名冊帶進人事', () => {
-  it('存名冊時先帶進人事；人事回問題就不存', async () => {
+  it('存名冊時帶進人事；人事回問題還是存（以議事名冊為主），只回提醒', async () => {
     const sent: Array<{ organ: string; members: Array<{ email: string; name?: string }> }> = [];
     let problem: string | null = null;
     const d: CouncilDeps = { ...deps(), syncRoster: async (_me, organ, list) => (sent.push({ organ, members: list }), problem) };
@@ -204,25 +204,7 @@ describe('名冊帶進人事', () => {
     expect(sent).toEqual([{ organ: 'council', members: [{ email: '310001@school.edu.tw', name: '甲' }] }]);
     problem = '不行';
     const r = await call(d, '/api/council/council/settings', { as: secretary, type: 'council.settings.update', body: { baseVersion: 1, settings: { ...settings, members: [] } } });
-    expect(r).toMatchObject({ status: 403, body: { error: '名冊帶不進人事：不行' } });
-    expect((await call(d, '/api/council/council', { as: secretary })).body.settings.members).toHaveLength(1);
-  });
-});
-
-describe('人事任命的議員帶進名冊', () => {
-  it('人事有、名冊沒有的加進來；人事卸任的拿掉；手動加的不動', async () => {
-    let appointed: Array<{ email: string; name?: string }> | null = [{ email: '510001@school.edu.tw', name: '乙' }];
-    const d: CouncilDeps = { ...deps(), personnelMembers: async () => appointed };
-    let s = (await call(d, '/api/council/council', { as: secretary })).body.settings;
-    const added = s.members.find((m: { source: string }) => m.source === 'personnel');
-    expect(added).toMatchObject({ name: '乙', source: 'personnel' });
-    expect(added.email).toBe('510001@school.edu.tw');
-    const manual = s.members.length - 1;
-    appointed = [];
-    s = (await call(d, '/api/council/council', { as: secretary })).body.settings;
-    expect(s.members.filter((m: { source: string }) => m.source === 'personnel')).toHaveLength(0);
-    expect(s.members).toHaveLength(manual);
-    appointed = null; // 網站還沒啟用：不動
-    expect((await call(d, '/api/council/council', { as: secretary })).body.settings.members).toHaveLength(manual);
+    expect(r).toMatchObject({ status: 200, body: { personnel: '名冊已儲存，但還沒帶進人事：不行' } });
+    expect((await call(d, '/api/council/council', { as: secretary })).body.settings.members).toHaveLength(0);
   });
 });

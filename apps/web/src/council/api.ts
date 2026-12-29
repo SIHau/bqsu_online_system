@@ -53,7 +53,8 @@ export class CouncilError extends Error {
 export interface CouncilApi {
   organs(): Promise<Array<{ id: string; name: string }>>;
   organ(organ: string): Promise<OrganCouncil>;
-  saveSettings(organ: string, baseVersion: number, settings: CouncilSettings): Promise<CouncilSettings>;
+  /** personnel：名冊存好了、但帶不進人事時的提醒 */
+  saveSettings(organ: string, baseVersion: number, settings: CouncilSettings): Promise<CouncilSettings & { personnel?: string }>;
   createSitting(organ: string, body: { kind: Sitting['kind']; committee?: string; date: string; time?: string; place?: string; title?: string; practice?: boolean }): Promise<Sitting>;
   sitting(organ: string, id: string): Promise<Sitting>;
   /** 對一場會議做一個動作；撤銷草稿時回 null（草稿直接刪除） */
@@ -95,7 +96,9 @@ export function councilApi(auth: AuthState | undefined, deps: ApiDeps = {}): Cou
     organs: async () => (await call<{ organs: Array<{ id: string; name: string }> }>('/api/council')).organs,
     organ: (organ) => call<OrganCouncil>(base(organ)),
     saveSettings: async (organ, baseVersion, settings) =>
-      (await call<{ settings: CouncilSettings }>(`${base(organ)}/settings`, { type: 'council.settings.update', body: { baseVersion, settings } })).settings,
+      (({ settings, personnel }) => Object.assign(settings, personnel ? { personnel } : {}))(
+        await call<{ settings: CouncilSettings; personnel?: string }>(`${base(organ)}/settings`, { type: 'council.settings.update', body: { baseVersion, settings } }),
+      ),
     createSitting: async (organ, body) => (await call<{ sitting: Sitting }>(`${base(organ)}/sittings`, { type: 'council.sitting.create', body })).sitting,
     sitting: async (organ, id) => (await call<{ sitting: Sitting }>(`${base(organ)}/sittings/${encodeURIComponent(id)}`)).sitting,
     act: async (organ, id, type, body = {}) => {

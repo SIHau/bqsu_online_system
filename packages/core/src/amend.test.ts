@@ -3,7 +3,6 @@ import template from '../../../templates/banqiao-2026-10.json';
 import { ADMIN_OFFICE, TESTER_OFFICE, withAdmin, withTesting } from './policy';
 import type { Office, Policy } from './policy';
 import { checkGovOp, deriveGov, rolesOf } from './setup';
-import { appointedMembers } from './personnel';
 import { officesTagged, policyProblems } from './policy';
 import type { GovContext, GovRecord, GovRecordType, SetupHolder, Who } from './setup';
 
@@ -227,12 +226,8 @@ describe('議事名冊帶進人事', () => {
     expect(offices(r, b)).toEqual(['council/member']);
   });
 
-  it('人事任命的議員給議事名冊用；名冊帶進來的不算', () => {
-    let r = withSec();
-    r = act(r, 'gov.roster.set', { organ: 'council', members: [{ email: a.email }] }, sec);
-    r = act(r, 'gov.appoint', appoint('council/member', b, { until }), tester);
-    const s = deriveGov(r, T0);
-    expect(appointedMembers(s.policy!, s.personnel, 'council', T0).map((m) => m.email)).toEqual([b.email]);
+  it('人事不能任命學生議員：以議事名冊為主', () => {
+    expect(fails(withSec(), 'gov.appoint', appoint('council/member', a, { until }), tester)).toBe('學生議會學生議員請在議事的議員名單加入');
   });
 
   it('只有這個機關有「建立會議」權限的人可以更新；email 要正確、不重複', () => {
@@ -241,5 +236,11 @@ describe('議事名冊帶進人事', () => {
     expect(fails(r, 'gov.roster.set', { organ: 'council', members: [{ email: 'x' }] }, sec)).toBe('名冊上每一位都要有學校帳號 email');
     expect(fails(r, 'gov.roster.set', { organ: 'council', members: [{ email: a.email }, { email: a.email }] }, sec)).toContain('重複出現在名冊');
     expect(fails(r, 'gov.roster.set', { organ: 'tribunal', members: [] }, sec)).toBe('只有這個機關有「建立會議」權限的人可以更新議事名冊');
+  });
+
+  it('議事那邊確認過（trusted）就不再看人事權限；沒有用途標記時退回 council/member', () => {
+    const untagged = { ...base, offices: base.offices.map((o) => ({ ...o, tags: undefined })) };
+    const r = start(withTesting(untagged, until), [holder(TESTER_OFFICE, tester)]);
+    expect(fails(r, 'gov.roster.set', { organ: 'council', members: [{ email: a.email }], trusted: true }, president)).toBeNull();
   });
 });

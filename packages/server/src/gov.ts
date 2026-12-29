@@ -1,4 +1,4 @@
-import { GOV_RECORD_TYPES, activeOffices, amendRight, appointedMembers, amendSignable, canSetName, displayName, liveVotes, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
+import { GOV_RECORD_TYPES, rosterManaged, activeOffices, amendRight, amendSignable, canSetName, displayName, liveVotes, awaiting, canCountersign, checkGovOp, deriveGov, hasPower, holdsAt, loginMismatch, normEmail, officeOf, personnelRight, rolesOf, testingActive, withAdmin } from '@bqsu/core';
 import type { AmendPending, GovRecord, GovRecordType, GovState, LoginConfig, Pending, Policy, Roles, SetupHolder, SignedAction, Tenure } from '@bqsu/core';
 import type { Store } from './auth';
 import type { Me } from './council';
@@ -131,7 +131,8 @@ function myPersonnel(s: GovState, roles: Roles, email: string, nowMs: number) {
     return r ? { proxy: r.proxy, endorse: r.endorse } : null;
   };
   return {
-    appoint: offices.flatMap((o) => {
+    // 學生議員之類的名冊職位只由議事名冊帶進來（使用者 2026-12-29）
+    appoint: offices.filter((o) => !rosterManaged(p, o.id)).flatMap((o) => {
       const r = ability(o.appointBy);
       return r ? [{ office: o.id, ...r }] : [];
     }),
@@ -234,6 +235,8 @@ export async function handleGov(req: Request, path: string, deps: GovDeps): Prom
     const b = await readBody(req);
     const type = (b?.action as Partial<SignedAction> | undefined)?.type as GovRecordType;
     if (!GOV_RECORD_TYPES.includes(type)) return json({ error: '不認得的動作' }, 400);
+    // 議事名冊以議事為主（使用者 2026-12-29）：只由議事存名冊時帶進來，不能從人事直接改
+    if (type === 'gov.roster.set') return json({ error: '議員名冊請在議事的議員名單修改' }, 400);
     const a = checkAction(me, b?.action, type, nowMs);
     if (!a.ok) return json({ error: a.problem }, 400);
     const body = (a.action.body && typeof a.action.body === 'object' ? a.action.body : {}) as Record<string, unknown>;
@@ -279,7 +282,8 @@ export async function recordRoster(store: Store, me: Me, body: { organ: string; 
   const prev = s.personnel.rosters[body.organ];
   if (prev && JSON.stringify(prev.members) === JSON.stringify(body.members.map((m) => ({ email: normEmail(m.email), ...(m.name?.trim() ? { name: m.name.trim() } : {}) })))) return null;
   const who = { actor: me.account.actor, email: me.account.email, name: me.account.name };
-  const problem = checkGovOp(s, 'gov.roster.set', body, who, { initiators: deps.initiators, login: deps.login, nowMs });
+  // 議事那邊已經確認過能改名冊，這裡只檢查格式（trusted）
+  const problem = checkGovOp(s, 'gov.roster.set', { ...body, trusted: true }, who, { initiators: deps.initiators, login: deps.login, nowMs });
   if (problem) return problem;
   const n = records.length + 1;
   const record: GovRecord = {
@@ -295,14 +299,6 @@ export async function recordRoster(store: Store, me: Me, body: { organ: string; 
   if (entry) await store.put(K.entry(n), entry);
   await store.put(K.count, n);
   return null;
-}
-
-/** 給議事模組：人事任命的議員（網站還沒啟用時 null） */
-export async function appointedFor(store: Store, organ: string, nowMs: number): Promise<Array<{ email: string; name?: string }> | null> {
-  const s = await govState(store, nowMs);
-  if (s.status !== 'active' || !s.policy) return null;
-  const google = (await store.get<Record<string, string>>(K.googleNames)) ?? {};
-  return appointedMembers(s.policy, s.personnel, organ, nowMs).map((m) => (m.name || !google[m.email] ? m : { ...m, name: google[m.email] }));
 }
 
 /** 給同一個 Worker 的其他模組：某個帳號的職位 */

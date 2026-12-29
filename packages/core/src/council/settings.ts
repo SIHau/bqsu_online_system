@@ -298,24 +298,3 @@ export function cleanSettings(input: unknown, base: CouncilSettings): { ok: true
 
 /** 公開版：拿掉 email */
 export const publicSettings = (s: CouncilSettings): CouncilSettings => ({ ...s, members: s.members.map(({ email: _e, ...m }) => m) });
-
-/**
- * 人事任命的議員帶進議事名冊（使用者 2026-12-28「反方向也做進去」）：人事裡擔任這個機關「成員」職位、
- * 名冊上還沒有的人，加進名冊（來源標「人事」）；人事那邊卸任的，從名冊拿掉。手動加的不動。沒有變動回 null。
- */
-export function mergePersonnel(s: CouncilSettings, holders: Array<{ email: string; name?: string }>, newId: () => string): CouncilSettings | null {
-  const emails = new Set(holders.map((h) => h.email.toLowerCase()));
-  const kept = s.members.filter((m) => m.source !== 'personnel' || (!!m.email && emails.has(m.email)));
-  const have = new Set(kept.map((m) => m.email?.toLowerCase()).filter(Boolean));
-  let order = kept.reduce((n, m) => Math.max(n, m.order), 0);
-  const added: CouncilMember[] = holders
-    .filter((h) => !have.has(h.email.toLowerCase()))
-    .map((h) => ({ person: `${ROSTER_PERSON}${newId()}`, name: h.name ?? '', email: h.email.toLowerCase(), committees: [], convenes: [], roles: [], order: ++order, source: 'personnel' }));
-  // 人事改了姓名：名冊上來自人事、還沒填姓名的跟著補
-  const named = kept.map((m) => {
-    const h = m.source === 'personnel' && !m.name ? holders.find((x) => x.email.toLowerCase() === m.email) : undefined;
-    return h?.name ? { ...m, name: h.name } : m;
-  });
-  if (!added.length && kept.length === s.members.length && named.every((m, i) => m === kept[i])) return null;
-  return { ...s, members: [...named, ...added] };
-}

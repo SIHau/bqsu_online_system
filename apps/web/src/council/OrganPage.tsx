@@ -19,6 +19,7 @@ const TABS = [
 export function OrganPage({ organ, tab }: { organ: string; tab: string }) {
   const api = useCouncilApi();
   const { data, error, setData, reload } = useLoad(() => api.organ(organ), [api, organ]);
+  const [personnel, setPersonnel] = useState<string>();
   if (error) return <p className="notice error">{error}</p>;
   if (!data) return <p className="muted">載入中…</p>;
   const { settings, canConvene } = data;
@@ -26,7 +27,8 @@ export function OrganPage({ organ, tab }: { organ: string; tab: string }) {
   /** 存議事設定：版本對不上（別人剛改過）時丟出錯誤，畫面提示重新載入 */
   const save = async (next: CouncilSettings) => {
     try {
-      const saved = await api.saveSettings(organ, settings.version, next);
+      const { personnel: warn, ...saved } = await api.saveSettings(organ, settings.version, next);
+      setPersonnel(warn);
       setData({ ...data, settings: saved });
     } catch (e) {
       if (e instanceof CouncilError && e.status === 409) throw new CouncilError('別人剛改過議事設定。請按「載入最新的內容」看過之後再改（你這次的修改沒有存）。', 409, e.latest);
@@ -41,6 +43,7 @@ export function OrganPage({ organ, tab }: { organ: string; tab: string }) {
           {settings.term}
           {settings.name}
         </h1>
+        {personnel && <p className="notice warn small">{personnel}</p>}
         <nav className="tabs">
           {TABS.filter((t) => t.id !== 'settings' || canConvene).map((t) => (
             <a key={t.id} href={`/council/${organ}${t.path}`} className={t.id === tab ? 'tab current' : 'tab'}>
