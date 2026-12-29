@@ -14,6 +14,7 @@ import { App } from '../App';
 import { browserEnv, memoryStore } from '../auth';
 import type { AuthApi, TabStore } from '../auth';
 import template from '../../../../templates/banqiao-2026-10.json';
+import { navigate } from '../shell/navigate';
 import '../styles.css';
 
 /**
@@ -216,11 +217,18 @@ async function seed() {
       },
     })
   ).sitting;
-  const op = (type: string, body: object = {}) => call(`/api/council/council/sittings/${s.id}`, type, { sittingId: s.id, ...body });
+  const op = <T = unknown,>(type: string, body: object = {}) => call<T>(`/api/council/council/sittings/${s.id}`, type, { sittingId: s.id, ...body });
   await op('council.sitting.publish');
   await op('council.sitting.open');
   for (let i = 0; i < 11; i++) await op('council.attend.set', { person: members[i].person, status: 'present' });
   await op('council.attend.set', { person: members[11].person, status: 'leave', proxy: members[1].person });
+  // 一案已經截止的記名表決：投影畫面的座位圖和議員名單會依選擇上色
+  await op('council.item.current', { itemId: 'i2' });
+  const voting = await op<{ sitting: Sitting }>('council.vote.open', { itemId: 'i2', method: 'rollcall', question: '本案是否通過一讀', phone: false });
+  const voteId = voting.sitting.items.find((i) => i.id === 'i2')!.votes[0].id;
+  const choices = ['yes', 'yes', 'no', 'yes', 'abstain', 'yes', 'no', 'yes', 'yes', 'yes', 'yes'];
+  await op('council.vote.manual', { voteId, ballots: Object.fromEntries(choices.map((c, i) => [members[i].person, c])) });
+  await op('council.vote.close', { voteId });
 }
 
 /** 人事的範例資料：已經啟用（測試階段），會長、議長、管理員在任；幾筆任命，其中一筆等議會同意、一筆等首長背書 */
@@ -261,6 +269,28 @@ async function seedGov() {
   account = prev;
 }
 
+/** 投影和手機投票沒有選單，從這裡回去 */
+const LINKS = [
+  ['議員名單', '/council/council'],
+  ['會議', '/council/council/sittings'],
+  ['投影畫面', '/screen/council'],
+  ['手機投票', '/vote/council'],
+];
+
+// 預覽的資料只在這個分頁，開新分頁會看不到：改成在原地打開
+document.addEventListener(
+  'click',
+  (e) => {
+    const a = (e.target as Element | null)?.closest?.('a');
+    if (!a || a.target !== '_blank') return;
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin) return;
+    e.preventDefault();
+    navigate(url.pathname + url.search);
+  },
+  true,
+);
+
 function Root() {
   const [who, setWho] = useState('speaker');
   return (
@@ -268,6 +298,7 @@ function Root() {
       <div style={{ background: '#fff3bf', color: '#5c3c00', padding: '6px 12px', fontSize: 14, textAlign: 'center' }}>
         預覽版：資料只存在這個分頁，重新整理就回到空白。現在的帳號{' '}
         <select
+          style={{ width: 'auto', maxWidth: '100%' }}
           value={who}
           onChange={(e) => {
             account = PERSONAS.find((p) => p.id === e.target.value)!.account;
@@ -280,6 +311,11 @@ function Root() {
             </option>
           ))}
         </select>
+        {LINKS.map(([label, path]) => (
+          <button key={path} style={{ marginLeft: 6, padding: '2px 8px' }} onClick={() => navigate(path)}>
+            {label}
+          </button>
+        ))}
       </div>
       <App key={who} env={envs.get(who)!} />
     </>
@@ -289,7 +325,7 @@ function Root() {
 void seedGov()
   .then(seed)
   .then(() => {
-  if (!['/council', '/vote', '/screen', '/admin', '/people'].some((p) => location.pathname.startsWith(p))) history.replaceState(null, '', '/people');
+  if (!['/council', '/vote', '/screen', '/admin', '/people'].some((p) => location.pathname.startsWith(p))) history.replaceState(null, '', (import.meta.env.VITE_PREVIEW_START as string | undefined) ?? '/people');
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <Root />
