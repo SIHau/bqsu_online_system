@@ -89,6 +89,36 @@ describe('/api/council', () => {
     expect((await call(d, '/api/council/council')).body.sittings[0]).toMatchObject({ id, status: 'published', title: '第一次常務會議' });
   });
 
+  it('測試會議只有相關人員看得到', async () => {
+    const { d } = await setup();
+    const outsider = user(50);
+    everyone.push(outsider);
+    const c = await call(d, '/api/council/council/sittings', { as: secretary, type: 'council.sitting.create', body: { kind: 'regular', date: '2026-12-27', practice: true } });
+    const id = c.body.sitting.id as string;
+    const path = `/api/council/council/sittings/${id}`;
+    const seen = async (as?: User) => {
+      const list = (await call(d, '/api/council/council', { as })).body.sittings.some((s: { id: string }) => s.id === id);
+      const one = (await call(d, path, { as })).status === 200;
+      const log = (await call(d, `${path}/log`, { as })).status === 200;
+      expect([one, log]).toEqual([list, list]);
+      return list;
+    };
+    expect([await seen(secretary), await seen(members[1])]).toEqual([true, false]); // 草稿
+    for (const type of ['council.sitting.publish', 'council.sitting.open']) {
+      expect((await call(d, path, { as: secretary, type, body: { sittingId: id } })).status).toBe(200);
+      expect([await seen(secretary), await seen(members[1]), await seen(outsider), await seen()]).toEqual([true, true, false, false]);
+    }
+    // 有列席權限的人也看得到
+    const can = d.can;
+    d.can = async (a, power, organ) => (power === 'meeting.attend' && a.actor === outsider.me.account.actor) || can(a, power, organ);
+    expect(await seen(outsider)).toBe(true);
+    // 網站啟用前 can 一律放行，但看不看得到測試會議照真的權限算
+    d.can = async () => true;
+    d.holds = async () => false;
+    expect([await seen(secretary), await seen(members[1]), await seen(outsider)]).toEqual([true, true, false]);
+    everyone.pop();
+  });
+
   it('編輯附版本，衝突時回 409 與最新內容', async () => {
     const { op } = await setup();
     expect((await op(secretary, 'council.sitting.update', { baseVersion: 1, patch: { place: '會議室' } })).status).toBe(200);

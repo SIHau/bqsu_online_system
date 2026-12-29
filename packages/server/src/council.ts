@@ -1,4 +1,4 @@
-import { applySittingOp, banqiaoCouncil, memberFor, canManage, canOperate, cleanSettings, createSitting, defaultCouncil, PUBLIC_OPS, publicSettings, publicSitting, SITTING_OPS } from '@bqsu/core';
+import { applySittingOp, banqiaoCouncil, memberFor, canOperate, canSee, cleanSettings, createSitting, defaultCouncil, PUBLIC_OPS, publicSettings, publicSitting, SITTING_OPS } from '@bqsu/core';
 import type { CouncilSettings, OpContext, Power, SignedAction, Sitting, SittingOpType } from '@bqsu/core';
 import type { Account, Device, Store } from './auth';
 import { json } from './http';
@@ -25,6 +25,11 @@ export interface CouncilDeps {
   whoami(req: Request): Promise<Me | null>;
   /** 這個帳號在這個機關有沒有某權限（治理帳本搬過來前，登入的人都當測試人員） */
   can(account: Account, power: Power, organ: string): Promise<boolean>;
+  /**
+   * 真的有某權限（職位給的）：網站啟用前 can 對登入的人一律放行，測試會議的「相關人員」不能照那個算。
+   * 沒給時和 can 一樣。
+   */
+  holds?(account: Account, power: Power, organ: string): Promise<boolean>;
   /** 能開會的機關（id、名稱） */
   organs(): Promise<Array<{ id: string; name: string }>>;
   now(): number;
@@ -160,7 +165,9 @@ export async function handleCouncil(req: Request, path: string, deps: CouncilDep
     const votes = new Map(s.items.flatMap((i) => i.votes).map((v) => [v.id, v]));
     return { ...pub, items: pub.items.map((i) => ({ ...i, votes: i.votes.map((v) => ({ ...v, voted: (votes.get(v.id)?.voted ?? []).filter((p) => p === actor || v.proxies[p] === actor) })) })) };
   };
-  const visible = (s: Sitting) => s.status !== 'draft' || (!!me && canManage({ actor, settings, canConvene }, s.kind, s.committee));
+  const holds = async (power: Power) => !!me && (await (deps.holds ?? deps.can)(me.account, power, organ));
+  const insider = { actor, settings, canConvene: await holds('meeting.convene'), canAttend: await holds('meeting.attend') };
+  const visible = (s: Sitting) => canSee(s.practice && s.status !== 'draft' ? insider : { actor, settings, canConvene, canAttend }, s);
 
   // GET /api/council/<organ>：設定與會議列表
   if (parts.length === 1 && req.method === 'GET') {

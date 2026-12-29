@@ -1,6 +1,6 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { generateKeyPair, signAction, withAdmin, withTesting } from '@bqsu/core';
+import { generateKeyPair, hasPower, signAction, withAdmin, withTesting } from '@bqsu/core';
 import type { CouncilSettings, Policy, Sitting } from '@bqsu/core';
 import { handleCouncil } from '@bqsu/server/src/council';
 import type { CouncilDeps, LiveMessage } from '@bqsu/server/src/council';
@@ -49,7 +49,11 @@ let seq = 0;
 const deps: CouncilDeps = {
   store: serverStore(),
   whoami: async () => me() as never,
-  can: async () => true,
+  // 和正式網站一樣看職位權限：換帳號就能試不同的人看得到什麼
+  can: async (a, power, organ) => {
+    const r = await rolesFor(govStore, a.email, Date.now());
+    return !r.active || hasPower(r, power, organ);
+  },
   organs: async () => (template as { organs: Array<{ id: string; name: string }> }).organs.filter((o) => o.id === 'council').map((o) => ({ id: o.id, name: o.name })),
   now: () => Date.now(),
   newId: () => `p${Date.now().toString(36)}${++seq}`,
@@ -204,6 +208,8 @@ async function seed() {
     },
   });
   const today = new Date().toLocaleDateString('sv');
+  const trial = (await call<{ sitting: Sitting }>('/api/council/council/sittings', 'council.sitting.create', { kind: 'regular', date: today, time: '16:00', practice: true })).sitting;
+  await call(`/api/council/council/sittings/${trial.id}`, 'council.sitting.publish', { sittingId: trial.id });
   let s = (await call<{ sitting: Sitting }>('/api/council/council/sittings', 'council.sitting.create', { kind: 'regular', date: today })).sitting;
   s = (
     await call<{ sitting: Sitting }>(`/api/council/council/sittings/${s.id}`, 'council.sitting.update', {

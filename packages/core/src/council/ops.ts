@@ -99,6 +99,18 @@ export function canManage(ctx: Pick<OpContext, 'actor' | 'settings' | 'canConven
 export const canOperate = (ctx: Pick<OpContext, 'actor' | 'settings' | 'canConvene'>, s: Sitting) =>
   canManage(ctx, s.kind, s.committee) || ctx.actor === chairOf(ctx.settings, s) || ctx.actor === s.recorder || s.staff.includes(ctx.actor);
 
+/**
+ * 看得到這場會議：草稿只有能管理的人；測試會議只有相關人員（應出席的議員、議事人員、建立的人、有列席權限的人，
+ * 使用者 2026-12-29）；其他會議公告後都公開。
+ */
+export function canSee(ctx: Pick<OpContext, 'actor' | 'settings' | 'canConvene' | 'canAttend'>, s: Sitting): boolean {
+  if (s.status === 'draft') return !!ctx.actor && canManage(ctx, s.kind, s.committee);
+  if (!s.practice) return true;
+  if (!ctx.actor) return false;
+  const roll = s.roll.length ? s.roll : freezeRoll(ctx.settings, s.kind, s.committee);
+  return ctx.canAttend || ctx.actor === s.createdBy || canOperate(ctx, s) || roll.some((x) => x.person === ctx.actor);
+}
+
 function cleanProposer(v: unknown): Proposer | undefined {
   const p = v as Partial<Proposer> | null;
   const id = str(p?.id, 140);

@@ -224,6 +224,11 @@ export class CouncilStore extends DurableObject<Env> {
         const r = await rolesOf(this.env, account.email);
         return !r.active || hasPower(r, power, organ);
       },
+      // 啟用前只有部署設定指定、可以發起啟用的帳號算有權限（測試會議誰看得到用這個判斷）
+      holds: async (account, power, organ) => {
+        const r = await rolesOf(this.env, account.email);
+        return r.active ? hasPower(r, power, organ) : !!account.email && setupAdmins(this.env).includes(normEmail(account.email));
+      },
       organs: async () => ORGANS,
       now: () => Date.now(),
       newId: () => crypto.randomUUID().replace(/-/g, '').slice(0, 16),

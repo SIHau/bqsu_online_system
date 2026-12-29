@@ -171,7 +171,7 @@ export interface Sitting {
   time: string;
   place: string;
   status: SittingStatus;
-  /** 啟用前的練習會議，不算正式紀錄 */
+  /** 測試會議：不算正式紀錄，只有相關人員看得到（見 ops.ts 的 canSee） */
   practice: boolean;
   /** 主席（身分碼）；空白時為議長或該委員會召委 */
   chair: string;
