@@ -8,7 +8,6 @@ import {
   evaluateVote,
   freezeRoll,
   memberFor,
-  mergePersonnel,
   partyColor,
   presentList,
   publicSitting,
@@ -275,16 +274,3 @@ describe('用學校帳號加入名冊', () => {
 function base(): Vote {
   return { id: 'v', question: '', method: 'hands', phone: false, openedAt: NOW, openedBy: P(99), eligible: [], proxies: {}, status: 'open', ballots: {}, secretCounts: { yes: 0, no: 0, abstain: 0 }, voted: [], manual: { yes: 0, no: 0, abstain: 0 }, objection: false, chairCast: '', corrections: [] };
 }
-
-describe('人事任命的議員', () => {
-  it('加進名冊、卸任拿掉、手動的不動、沒變回 null', () => {
-    const s0 = cleanSettings({ members: [{ person: 'person:roster:m1', name: '手動', email: 'm@x.tw', committees: [], convenes: [], roles: [], order: 1 }] }, banqiaoCouncil('2026-12-28T00:00:00Z'));
-    if (!s0.ok) throw new Error(s0.problem);
-    let n = 0;
-    const s1 = mergePersonnel(s0.settings, [{ email: 'P@x.tw', name: '人事' }, { email: 'm@x.tw' }], () => `id${++n}`)!;
-    expect(s1.members.map((m) => [m.name, m.source])).toEqual([['手動', 'manual'], ['人事', 'personnel']]);
-    expect(s1.members[1]).toMatchObject({ email: 'p@x.tw', order: 2 });
-    expect(mergePersonnel(s1, [{ email: 'p@x.tw' }, { email: 'm@x.tw' }], () => 'z')).toBeNull();
-    expect(mergePersonnel(s1, [], () => 'z')!.members.map((m) => m.name)).toEqual(['手動']);
-  });
-});

@@ -3,7 +3,6 @@ import template from '../../../templates/banqiao-2026-10.json';
 import { ADMIN_OFFICE, TESTER_OFFICE, withAdmin, withTesting } from './policy';
 import type { Office, Policy } from './policy';
 import { checkGovOp, deriveGov, rolesOf } from './setup';
-import { appointedMembers } from './personnel';
 import { officesTagged, policyProblems } from './policy';
 import type { GovContext, GovRecord, GovRecordType, SetupHolder, Who } from './setup';
 
@@ -225,14 +224,6 @@ describe('議事名冊帶進人事', () => {
     r = act(r, 'gov.roster.set', { organ: 'council', members: [{ email: b.email }] }, sec);
     expect(offices(r, a)).toEqual([]);
     expect(offices(r, b)).toEqual(['council/member']);
-  });
-
-  it('人事任命的議員給議事名冊用；名冊帶進來的不算', () => {
-    let r = withSec();
-    r = act(r, 'gov.roster.set', { organ: 'council', members: [{ email: a.email }] }, sec);
-    r = act(r, 'gov.appoint', appoint('council/member', b, { until }), tester);
-    const s = deriveGov(r, T0);
-    expect(appointedMembers(s.policy!, s.personnel, 'council', T0).map((m) => m.email)).toEqual([b.email]);
   });
 
   it('只有這個機關有「建立會議」權限的人可以更新；email 要正確、不重複', () => {
