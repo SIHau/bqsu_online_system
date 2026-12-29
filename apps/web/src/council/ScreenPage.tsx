@@ -1,15 +1,38 @@
+import { useState } from 'react';
 import { CHOICES, finalResult, itemLabel, quorumStatus, rollOf, sittingName, tally, VOTE_METHODS } from '@bqsu/core';
 import { CHOICE_COLORS, CHOICE_NAMES, seatsOf } from './hemicycle';
-import { Hemicycle } from './Hemicycle';
+import { Hemicycle, SeatList } from './Hemicycle';
 import { useRoom } from './room';
+
+type View = 'seats' | 'list';
+const VIEW_KEY = 'bqsu.screen.view';
+
+/** 上次選的畫面；只是這台裝置的方便設定，讀不到就用半圓圖 */
+function savedView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'seats';
+  } catch {
+    return 'seats';
+  }
+}
 
 /**
  * 投影畫面：給議場的大螢幕。不用登入（開放功能打開前只有測試人員看得到），只顯示公開的內容。
  * 跟著這個機關正在開的會走，或用 ?s=<會議> 指定。表決進行中只顯示投票進度，截止後才顯示票數。
+ * 左邊可以切換半圓座位圖和議員名單。
  */
 export function ScreenPage({ organ }: { organ: string }) {
   const id = new URLSearchParams(location.search).get('s') ?? undefined;
   const room = useRoom(organ, id);
+  const [view, setView] = useState<View>(savedView);
+  const choose = (v: View) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // 不能存就只在這次有效
+    }
+  };
   const { data, sitting } = room;
   if (room.error && !data) return <p className="notice error">{room.error}</p>;
   if (!data || sitting === undefined) return <p className="muted">載入中…</p>;
@@ -28,6 +51,7 @@ export function ScreenPage({ organ }: { organ: string }) {
   const secret = vote ? VOTE_METHODS.find((m) => m.id === vote.method)!.secret : false;
   // 進行中的記名表決不在座位上顯示選擇，免得影響還沒投的人
   const showSeats = vote && vote.status !== 'open' ? vote : undefined;
+  const seats = seatsOf(settings, sitting, roll, showSeats);
   const result = vote ? finalResult(vote) : undefined;
   const counts = result?.counts ?? (vote ? tally(vote) : undefined);
   return (
@@ -40,7 +64,17 @@ export function ScreenPage({ organ }: { organ: string }) {
         </p>
       </header>
       <main>
-        <Hemicycle seats={seatsOf(settings, sitting, roll, showSeats)} settings={settings} big />
+        <div>
+          <div className="segmented" role="group" aria-label="顯示方式">
+            <button aria-pressed={view === 'seats'} onClick={() => choose('seats')}>
+              座位圖
+            </button>
+            <button aria-pressed={view === 'list'} onClick={() => choose('list')}>
+              議員名單
+            </button>
+          </div>
+          {view === 'list' ? <SeatList seats={seats} settings={settings} order={roll.map((r) => r.person)} /> : <Hemicycle seats={seats} settings={settings} big />}
+        </div>
         <aside>
           {item ? (
             <>
