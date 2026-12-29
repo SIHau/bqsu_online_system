@@ -275,6 +275,8 @@ export function checkPersonnelOp(type: PersonnelRecordType, body: Record<string,
     case 'gov.appoint': {
       const a = appointProblem(policy, body, nowMs);
       if ('problem' in a) return a.problem;
+      // 議員名單以議事為主（使用者 2026-12-29）：這個職位只由議事名冊帶進來
+      if (rosterManaged(policy, a.office.id)) return `${officeLabel(policy, a.office.id)}請在議事的議員名單加入`;
       const right = personnelRight(policy, roles, a.office.appointBy);
       if (!right) {
         const by = a.office.appointBy.map((o) => officeLabel(policy, o)).join('、');
@@ -342,10 +344,13 @@ export function checkPersonnelOp(type: PersonnelRecordType, body: Record<string,
     case 'gov.roster.set': {
       const organ = str(body.organ, 40);
       if (!policy.organs.some((o) => o.id === organ)) return '機關不存在';
-      if (!rosterOffice(policy, organ)) return '這個機關沒有標「成員」的職位，議事名冊帶不進人事';
-      const mine = serving(policy, roles);
-      const ok = roles.tester || mine.some((o) => o.organ === organ && o.powers.includes('meeting.convene')) || !!personnelRight(policy, roles, []);
-      if (!ok) return '只有這個機關有「建立會議」權限的人可以更新議事名冊';
+      if (!rosterOffice(policy, organ)) return '這個機關沒有學生議員之類的「成員」職位，議事名冊帶不進人事';
+      // 議事名冊以議事為主（使用者 2026-12-29）：議事那邊確認過能改名冊就算數
+      if (body.trusted !== true) {
+        const mine = serving(policy, roles);
+        const ok = roles.tester || mine.some((o) => o.organ === organ && o.powers.includes('meeting.convene')) || !!personnelRight(policy, roles, []);
+        if (!ok) return '只有這個機關有「建立會議」權限的人可以更新議事名冊';
+      }
       if (!Array.isArray(body.members) || body.members.length > 500) return '名冊格式不正確';
       const seen = new Set<string>();
       for (const m of body.members as RosterMember[]) {
@@ -487,7 +492,17 @@ export function applyPersonnel(policy: Policy, s: PersonnelState, r: PersonnelRe
 export const emptyPersonnel = (): PersonnelState => ({ tenures: [], pending: [], closed: [], names: {}, rosters: {} });
 
 /** 這個機關的議事名冊對到哪個職位：標了「成員」的第一個現行職位 */
-export const rosterOffice = (policy: Policy, organ: string) => policy.offices.find((o) => o.organ === organ && !o.abolished && !o.account && o.tags?.includes('member'));
+/** 議員名冊由議事管的機關（議事只開給學生議會，使用者 2026-12-26） */
+export const ROSTER_ORGANS = ['council'];
+
+/** 這個職位只由議事名冊帶進來，人事不能任命 */
+export const rosterManaged = (policy: Policy, office: string) => ROSTER_ORGANS.some((organ) => rosterOffice(policy, organ)?.id === office);
+
+export const rosterOffice = (policy: Policy, organ: string) => {
+  const live = policy.offices.filter((o) => o.organ === organ && !o.abolished && !o.account);
+  // 啟用時的職務設定可能還沒有用途標記：退回「<機關>/member」
+  return live.find((o) => o.tags?.includes('member')) ?? live.find((o) => o.id === `${organ}/member`);
+};
 
 /** 名冊上顯示的名稱：設定過的顯示名稱 → 任命時填的姓名 → Google 帳號的名字 */
 export const displayName = (s: PersonnelState, x: { email: string; name?: string }, google?: Record<string, string>) => s.names[x.email] || x.name || google?.[x.email] || undefined;

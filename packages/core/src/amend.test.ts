@@ -226,11 +226,21 @@ describe('議事名冊帶進人事', () => {
     expect(offices(r, b)).toEqual(['council/member']);
   });
 
+  it('人事不能任命學生議員：以議事名冊為主', () => {
+    expect(fails(withSec(), 'gov.appoint', appoint('council/member', a, { until }), tester)).toBe('學生議會學生議員請在議事的議員名單加入');
+  });
+
   it('只有這個機關有「建立會議」權限的人可以更新；email 要正確、不重複', () => {
     const r = withSec();
     expect(fails(r, 'gov.roster.set', { organ: 'council', members: [] }, president)).toBe('只有這個機關有「建立會議」權限的人可以更新議事名冊');
     expect(fails(r, 'gov.roster.set', { organ: 'council', members: [{ email: 'x' }] }, sec)).toBe('名冊上每一位都要有學校帳號 email');
     expect(fails(r, 'gov.roster.set', { organ: 'council', members: [{ email: a.email }, { email: a.email }] }, sec)).toContain('重複出現在名冊');
     expect(fails(r, 'gov.roster.set', { organ: 'tribunal', members: [] }, sec)).toBe('只有這個機關有「建立會議」權限的人可以更新議事名冊');
+  });
+
+  it('議事那邊確認過（trusted）就不再看人事權限；沒有用途標記時退回 council/member', () => {
+    const untagged = { ...base, offices: base.offices.map((o) => ({ ...o, tags: undefined })) };
+    const r = start(withTesting(untagged, until), [holder(TESTER_OFFICE, tester)]);
+    expect(fails(r, 'gov.roster.set', { organ: 'council', members: [{ email: a.email }], trusted: true }, president)).toBeNull();
   });
 });
