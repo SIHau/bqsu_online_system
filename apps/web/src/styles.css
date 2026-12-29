@@ -944,6 +944,25 @@ button.link {
   margin-top: 0.5rem;
 }
 
+/* 開會畫面：電腦上左邊是會議操作與出席，右邊是議程與表決；右邊固定在畫面上，捲左邊的名單時表決不會跑掉 */
+@media (min-width: 1000px) {
+  .app:has(.live) {
+    max-width: 1500px;
+  }
+  .live {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  .live-main {
+    position: sticky;
+    top: 0.5rem;
+    max-height: calc(100vh - 1rem);
+    overflow-y: auto;
+  }
+}
+
 /* 手機投票 */
 .vote-page {
   max-width: 520px;

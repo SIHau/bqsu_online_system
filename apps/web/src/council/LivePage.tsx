@@ -31,6 +31,7 @@ const ATTEND: Array<{ id: AttendanceStatus; name: string }> = [
 
 /**
  * 開會畫面（主席、紀錄、議事人員）：開會、簽到與請假委託、列席、目前議案、表決（開始、補登、截止、宣告、放棄、更正）、散會。
+ * 電腦上左邊是會議操作與出席、右邊是議程與表決（使用者 2026-12-29）；手機上下排。
  * 畫面即時更新；每個動作都簽章寫進紀錄。
  */
 export function LivePage({ organ, id }: { organ: string; id: string }) {
@@ -57,72 +58,75 @@ export function LivePage({ organ, id }: { organ: string; id: string }) {
   const openVote = sitting.items.flatMap((i) => i.votes).find((v) => v.status !== 'declared');
 
   return (
-    <>
-      <section className="card">
-        <p className="small muted">
-          <a href={`/council/${organ}/sittings`}>{settings.name}的會議</a> › <a href={`/council/${organ}/sittings/${sitting.id}`}>會議與議程</a>
-        </p>
-        <h1>{sittingName(settings, sitting)}</h1>
-        <div className="row">
-          <span className="tag">{SITTING_STATUS_NAMES[sitting.status]}</span>
-          {sitting.practice && <span className="tag warn">測試會議：僅相關人員可看</span>}
-          <span className={room.connected ? 'tag' : 'tag warn'}>{room.connected ? '即時更新中' : '連線中斷，每 10 秒重新讀取'}</span>
-        </div>
-        {!operate && <p className="notice">只有這場會議的主席、紀錄、議事人員與能管理的人可以操作；你看到的是唯讀畫面。</p>}
-        {error && <p className="notice error">{error}</p>}
-        <div className="row">
-          {operate && (sitting.status === 'draft' || sitting.status === 'published') && (
-            <button className="primary" disabled={!!busy} onClick={() => confirm('開會後名單會凍結，議員可以簽到、投票。確定開會？') && void act('council.sitting.open')}>
-              開會
-            </button>
-          )}
-          {operate && live && (
-            <button disabled={!!busy || !!openVote} title={openVote ? '還有表決沒有宣告' : ''} onClick={() => confirm('散會後沒簽到也沒請假的會記為缺席，之後不能再表決。確定散會？') && void act('council.sitting.close')}>
-              散會
-            </button>
-          )}
-          <a className="button" href={`/vote/${organ}`} target="_blank" rel="noreferrer">
-            手機投票頁
-          </a>
-          <a className="button" href={`/screen/${organ}?s=${sitting.id}`} target="_blank" rel="noreferrer">
-            投影畫面
-          </a>
-        </div>
-        <p className="small muted">議員用手機打開「{location.origin}/vote/{organ}」，用學校帳號登入後簽到、投票。</p>
-      </section>
+    <div className="live">
+      <div className="live-side">
+        <section className="card">
+          <p className="small muted">
+            <a href={`/council/${organ}/sittings`}>{settings.name}的會議</a> › <a href={`/council/${organ}/sittings/${sitting.id}`}>會議與議程</a>
+          </p>
+          <h1>{sittingName(settings, sitting)}</h1>
+          <div className="row">
+            <span className="tag">{SITTING_STATUS_NAMES[sitting.status]}</span>
+            {sitting.practice && <span className="tag warn">測試會議：僅相關人員可看</span>}
+            <span className={room.connected ? 'tag' : 'tag warn'}>{room.connected ? '即時更新中' : '連線中斷，每 10 秒重新讀取'}</span>
+          </div>
+          {!operate && <p className="notice">只有這場會議的主席、紀錄、議事人員與能管理的人可以操作；你看到的是唯讀畫面。</p>}
+          {error && <p className="notice error">{error}</p>}
+          <div className="row">
+            {operate && (sitting.status === 'draft' || sitting.status === 'published') && (
+              <button className="primary" disabled={!!busy} onClick={() => confirm('開會後名單會凍結，議員可以簽到、投票。確定開會？') && void act('council.sitting.open')}>
+                開會
+              </button>
+            )}
+            {operate && live && (
+              <button disabled={!!busy || !!openVote} title={openVote ? '還有表決沒有宣告' : ''} onClick={() => confirm('散會後沒簽到也沒請假的會記為缺席，之後不能再表決。確定散會？') && void act('council.sitting.close')}>
+                散會
+              </button>
+            )}
+            <a className="button" href={`/vote/${organ}`} target="_blank" rel="noreferrer">
+              手機投票頁
+            </a>
+            <a className="button" href={`/screen/${organ}?s=${sitting.id}`} target="_blank" rel="noreferrer">
+              投影畫面
+            </a>
+          </div>
+          <p className="small muted">議員用手機打開「{location.origin}/vote/{organ}」，用學校帳號登入後簽到、投票。</p>
+        </section>
 
-      <section className="card">
-        <div className="row">
-          <h2 className="grow">出席</h2>
-          <span className={q.ok ? 'tag' : 'tag warn'}>
-            出席 {q.present}／{q.total}，法定人數 {q.need}
-            {q.ok ? '（已達）' : '（未達）'}
-          </span>
-        </div>
-        <p className="small muted">代理算出席；人數不足只提醒，不擋表決。</p>
-        <Hemicycle seats={seatsOf(settings, sitting, roll)} settings={settings} />
-        <Attendance sitting={sitting} roll={roll} canEdit={operate && (live || sitting.status === 'published')} busy={!!busy} act={act} />
-        <Observers sitting={sitting} canEdit={operate && live} busy={!!busy} act={act} />
-      </section>
-
-      <section className="card">
-        <h2>議程與表決</h2>
-        {!sitting.items.length && <p className="muted">議程沒有議案。</p>}
-        {orderedItems(sitting).map((item) => (
-          <ItemPanel
-            key={item.id}
-            settings={settings}
-            sitting={sitting}
-            item={item}
-            operate={operate && live}
-            canCorrect={manage || recorder}
-            canOpen={operate && live && !openVote}
-            busy={!!busy}
-            act={act}
-          />
-        ))}
-      </section>
-    </>
+        <section className="card">
+          <div className="row">
+            <h2 className="grow">出席</h2>
+            <span className={q.ok ? 'tag' : 'tag warn'}>
+              出席 {q.present}／{q.total}，法定人數 {q.need}
+              {q.ok ? '（已達）' : '（未達）'}
+            </span>
+          </div>
+          <p className="small muted">代理算出席；人數不足只提醒，不擋表決。</p>
+          <Hemicycle seats={seatsOf(settings, sitting, roll)} settings={settings} />
+          <Attendance sitting={sitting} roll={roll} canEdit={operate && (live || sitting.status === 'published')} busy={!!busy} act={act} />
+          <Observers sitting={sitting} canEdit={operate && live} busy={!!busy} act={act} />
+        </section>
+      </div>
+      <div className="live-main">
+        <section className="card">
+          <h2>議程與表決</h2>
+          {!sitting.items.length && <p className="muted">議程沒有議案。</p>}
+          {orderedItems(sitting).map((item) => (
+            <ItemPanel
+              key={item.id}
+              settings={settings}
+              sitting={sitting}
+              item={item}
+              operate={operate && live}
+              canCorrect={manage || recorder}
+              canOpen={operate && live && !openVote}
+              busy={!!busy}
+              act={act}
+            />
+          ))}
+        </section>
+      </div>
+    </div>
   );
 }
 
